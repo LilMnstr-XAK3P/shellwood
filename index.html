@@ -19,6 +19,12 @@
 dialog{width:min(630px,94vw);max-height:90dvh;color:inherit}dialog::backdrop{background:#17112e88;backdrop-filter:blur(4px)}dialog h2{margin:4px 0 16px}dialog p,dialog h3{margin:14px 0}dialog button{margin:4px}dialog pre{white-space:pre-wrap;overflow-wrap:anywhere}textarea{width:100%;background:#24223c;color:#faf2dd;border-radius:12px;padding:14px;min-height:32vh}#x{float:right}#notice{top:4%;left:37%;transform:translateX(-50%);padding:10px 18px;border-radius:18px;pointer-events:none;max-width:48%}
 @media(max-width:800px),(max-height:570px){body{font-size:14px}#start{left:3%;padding:18px;width:46vw}#start h1{font-size:36px}#start label{margin-top:10px}.swatches{gap:7px}.swatches button{width:29px;height:29px;padding:0}.selected:after{inset:2px}#turn{left:74%}#quest{top:65px;right:8px;padding:14px;width:35%;max-height:calc(100% - 85px)}#quest h2{font-size:19px}#profile,#nav{top:7px;gap:4px}#profile{left:6px;padding:5px 10px}#nav{right:6px}button{padding:7px 9px}#terminal{bottom:9px;left:8px;width:62%;padding:10px}#log,#cmd,code,#prompt{font-size:13px}}
 @media(max-aspect-ratio:4/5){#start{top:auto;bottom:2%;left:4%;transform:none;width:92%;max-height:58dvh;padding:16px 22px}#start p{display:none}#start label{margin:8px 0 5px}#start .gold{margin-top:12px;padding:8px}#turn{top:2%;bottom:auto;left:50%}#quest{width:96%;right:2%;max-height:23dvh;top:70px}#terminal{width:96%;left:2%}#log{height:10vh}#nav button{font-size:12px;padding:8px 6px}#badge{display:none}#notice{top:41%;left:50%;max-width:90%}#profile{max-width:46%;overflow:hidden}}
+#bottomBar{position:fixed;inset:auto 0 0;z-index:100;background:#201f35;color:#fff8e6;text-align:center}
+#bottomBar footer{padding:5px 10px calc(5px + env(safe-area-inset-bottom,0px));font:600 clamp(11px,1vw,13px)/1.35 N,sans-serif;border-top:1px solid #756282}
+#hud{bottom:var(--barHeight,32px)}
+#start{top:calc((100% - var(--barHeight,32px))/2);max-height:calc(94dvh - var(--barHeight,32px))}
+#turn{bottom:calc(5% + var(--barHeight,32px))}
+@media(max-aspect-ratio:4/5){#start{top:auto;bottom:calc(2% + var(--barHeight,32px));max-height:min(58dvh,calc(96dvh - var(--barHeight,32px)))}#turn{bottom:auto}}
 </style>
 <body>
 <div id="pins"></div>
@@ -37,5 +43,9 @@ dialog{width:min(630px,94vw);max-height:90dvh;color:inherit}dialog::backdrop{bac
 <div id="terminal" class="dark"><div class="row"><small id="shellTitle">✦ Spell terminal</small><button onclick="walkMode()">Walk</button><button onclick="$('terminal').classList.toggle('compact')">±</button></div><div id="log" role="log"></div><form id="line" class="row"><span id="prompt"></span><input id="cmd" aria-label="Linux command" spellcheck="false" autocomplete="off" autocapitalize="none" placeholder="Type a command…"><button style="background:#ffd36c;color:#291d36">Cast ↵</button></form></div>
 <div id="notice" class="dark" hidden></div></div>
 <dialog class="card" id="modal"><button id="x" onclick="$('modal').close()">✕</button><div id="content"></div></dialog>
+<div id="bottomBar"><footer>© 2026 Creative idea and design by Lily Morningstar. All rights reserved. Design, code and content may not be copied or reused without the author's permission.</footer></div>
+<script>
+new ResizeObserver(([entry]) => document.documentElement.style.setProperty("--barHeight", entry.target.offsetHeight + "px")).observe(document.getElementById("bottomBar"));
+</script>
 <script src="three.min.js"></script>
 <script src="game.js"></script>
