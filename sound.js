@@ -20,10 +20,9 @@ const villageSound = (() => {
     bar = 0,
     duck = false,
     voice,
-    watch,
-    chirps = [],
+    sequence = 0,
     timer;
-  const speech = window.speechSynthesis;
+
   const notes = [
     [50, 57, 62, 66, 69],
     [45, 52, 61, 64, 69],
@@ -133,7 +132,6 @@ const villageSound = (() => {
     env.gain.exponentialRampToValueAtTime(0.00001, t + dur);
     osc.start(t);
     osc.stop(t + dur + 0.02);
-    if (bus === "voices") chirps.push(osc);
   }
   function pluck(bus, t, n, d, v, pan, bell = false) {
     const f = 440 * 2 ** ((n - 69) / 12);
@@ -257,113 +255,55 @@ const villageSound = (() => {
       ),
     );
   }
-  const roles = {
-    Tux: [1.28, 1.04, "Samantha|Flo|Zira"],
-    "Mayor Root": [0.8, 0.9, "Daniel|David|George"],
-    Iris: [1.09, 0.98, "Karen|Samantha|Hazel"],
-    "Pip the archivist": [1.13, 1.04, "Eddy|Alex|David"],
-    Rowan: [0.96, 0.94, "Moira|Karen|Zira"],
-    "Council keeper": [0.93, 0.95, "Tessa|Ava|Hazel"],
-    "Guild keeper": [0.9, 0.99, "Reed|Rishi|George"],
-    Gatekeeper: [1.02, 0.95, "Daniel|David"],
-    "Pine watchkeeper": [1.06, 0.96, "Karen|Ava|Zira"],
-    Linus: [0.76, 0.93, "Alex|Reed|David"],
-  };
+  // Fixed character performances share the mixer with music and ambience.
+  const clips = new Map();
   function stopVoice() {
-    clearTimeout(watch);
+    sequence++;
     if (voice) {
+      voice.onended = null;
+      voice.stop();
+      voice.disconnect();
       voice = null;
-      speech?.cancel();
     }
-    for (const o of chirps)
-      try {
-        o.stop();
-      } catch {}
-    chirps = [];
     duck = false;
     mix();
   }
-  // Short vowel-like greetings on devices without English speech synthesis.
-  function greeting(pitch) {
-    if (!ctx) return;
-    duck = true;
-    mix();
-    [1, 1.18, 1.06, 0.88, 1.12].forEach((m, i) => {
-      const t = ctx.currentTime + 0.04 + i * 0.142 + (i >= 3 ? 0.076 : 0),
-        f = 230 * pitch * m;
-      for (let j = 1; j <= 8; j++) {
-        const a =
-          0.038 / j +
-          0.035 *
-            Math.exp(-(((j * f - [600, 370, 720, 440, 610][i]) / 210) ** 2));
-        tone(
-          "voices",
-          t,
-          j * f,
-          i === 4 ? 0.31 : 0.17,
-          a,
-          0,
-          0.035,
-          j * f * (i === 4 ? 0.76 : 1.12),
-        );
-      }
-    });
-    watch = setTimeout(stopVoice, 1100);
-  }
-  function speak(who, text) {
+  async function speak(id) {
     stopVoice();
     if (!prefs.voices || prefs.muted || document.hidden) return;
     start();
-    const [pitch, rate, match] = roles[who] || roles.Tux;
+    if (!ctx) return;
+    const token = sequence;
     try {
-      const english = speech
-        .getVoices()
-        .filter((v) => /^en\b/i.test(v.lang) && v.localService);
-      if (!english.length) return greeting(pitch);
-      const selected =
-        english.find((v) => new RegExp(match, "i").test(v.name)) ||
-        english[Object.keys(roles).indexOf(who) % english.length] ||
-        english[0];
-      const words = text
-        .replace("ls -l", "L S, dash L")
-        .replaceAll("ls -a", "L S, dash A")
-        .replaceAll("rmdir", "R M dir")
-        .replaceAll("pwd", "P W D")
-        .replaceAll("↑", "up arrow")
-        .replace(" . and .. ", " dot and dot dot ")
-        .replaceAll("/", " slash ");
-      const u = new SpeechSynthesisUtterance(words);
-      voice = u;
-      u.voice = selected;
-      u.lang = selected.lang;
-      u.pitch = pitch;
-      u.rate = rate;
-      u.volume = prefs.voices / 100;
+      if (!clips.has(id)) {
+        const request = fetch("voices/" + id + ".mp3")
+          .then((response) => {
+            if (!response.ok) throw Error("Missing voice clip: " + id);
+            return response.arrayBuffer();
+          })
+          .then((bytes) => ctx.decodeAudioData(bytes));
+        clips.set(id, request);
+        request.catch(() => clips.delete(id));
+      }
+      const buffer = await clips.get(id);
+      if (token !== sequence || document.hidden) return;
+      voice = ctx.createBufferSource();
+      voice.buffer = buffer;
+      voice.connect(buses.voices);
+      voice.onended = () => {
+        if (token === sequence) stopVoice();
+      };
       duck = true;
       mix();
-      u.onend = () => {
-        if (voice === u) {
-          voice = null;
-          stopVoice();
-        }
-      };
-      u.onerror = () => {
-        if (voice === u) {
-          voice = null;
-          clearTimeout(watch);
-          greeting(pitch);
-        }
-      };
-      watch = setTimeout(stopVoice, 26000);
-      speech.speak(u);
-    } catch {
-      voice = null;
-      greeting(pitch);
+      voice.start(ctx.currentTime + 0.035);
+    } catch (error) {
+      if (token === sequence) stopVoice();
+      console.warn("Could not play dialogue", error);
     }
   }
   function change(k, v) {
     prefs[k] = v;
-    if (k === "muted" || k === "voices") stopVoice();
+    if (k === "muted" || (k === "voices" && !v)) stopVoice();
     try {
       localStorage.setItem(key, JSON.stringify(prefs));
     } catch {}
@@ -406,8 +346,7 @@ const villageSound = (() => {
       change("muted", !prefs.muted);
       sync();
     };
-    sample.onclick = () =>
-      speak("Tux", "Hello, little mage! I’m Tux, your penguin familiar.");
+    sample.onclick = () => speak("tux-preview");
     $("doneSound").onclick = () => $("modal").close();
     for (const slider of $("mixer").querySelectorAll("input")) {
       const k = slider.dataset.channel;
@@ -423,7 +362,7 @@ const villageSound = (() => {
       };
     }
   }
-  speech?.getVoices();
+
   document.addEventListener("pointerdown", start, true);
   document.addEventListener("keydown", start, true);
   function pause() {

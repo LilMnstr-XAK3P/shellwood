@@ -962,7 +962,7 @@ function complete() {
     let msg = [
       "",
       "The gates are open!",
-      "Tux joins you! Your penguin familiar will guide your next spells.",
+      "Woohoo! I’m out! I’m Tux, your penguin familiar! Come on, let’s build something together!",
       "The workshop is yours.",
       "Prove your skills without hints.",
       "Mage rank earned! Your sudo seal is lifted.",
@@ -980,9 +980,9 @@ function complete() {
         msg +
         '</p><button class="gold" onclick="$(\'modal\').close()">Continue ➜</button>',
     );
-    if(S.ch===2)villageSound.speak("Tux","Hello, I’m Tux! Let’s build something together.");
-    if(S.ch===8)villageSound.speak("Linus","Ready, Archmage? Let the final duel begin!");
-    if(S.ch===9)villageSound.speak("Mayor Root","Both villages are safe. Well done, keeper of Shellwood!");
+    if(S.ch===2)villageSound.speak("tux-arrives");
+    if(S.ch===8)villageSound.speak("challenge");
+    if(S.ch===9)villageSound.speak("victory");
   } else notify("✦ Spell mastered");
 }
 const commands =
@@ -1922,7 +1922,7 @@ $("start").onsubmit = (e) => {
   };
   chapterStart = checkpoint = clone(S);
   begin();
-  villageSound.speak("Mayor Root","Welcome to Shellwood, young mage!");
+  villageSound.speak("welcome");
 };
 dress();
 pet.visible = false;
@@ -2023,8 +2023,8 @@ function talk() {
       4,
       "Tux",
       S.ch < 2
-        ? "I am still inside my egg. Finish your navigation lessons and I’ll follow you through the village."
-        : "Press ↑ to bring back a spell. Use Retry task if you need to return to your last checkpoint.",
+        ? "Hey! Can you hear me in here? I’m still inside my egg! Finish your navigation lessons, and I’ll follow you all over the village!"
+        : "Forgot a spell? Tap the up arrow ↑ to bring it back! And if you’re in a pickle, hit Retry task to go back to your last checkpoint.",
     ],
     [
       12,
@@ -2042,7 +2042,7 @@ function talk() {
       0,
       -16,
       "Mayor Root",
-      "The square / belongs to everyone. My castle /root is my private home. Use the smallest amount of power you need, even after you earn your seal.",
+      "The village square / belongs to everyone. My castle /root is my private home. Even after you earn your seal, use only the power you need.",
     ],
     [
       14,
@@ -2066,7 +2066,7 @@ function talk() {
       0,
       -2,
       "Gatekeeper",
-      "Enter a path starting with / from anywhere. For a relative path, first check where you stand with pwd.",
+      "You can use a path starting with / from anywhere. For a relative path, first check where you stand with pwd.",
     ],
   ];
   let [, , who, tale] = villagers.sort(
@@ -2082,7 +2082,13 @@ function talk() {
     tale =
       "Two villages depend on your spells. Each task breaks one of my fourteen wards. Check your identity and your host before you act.";
   }
-  villageSound.speak(who,tale);
+  const clip = {
+    Tux: S.ch < 2 ? "tux-egg" : "tux-tip",
+    Iris: "iris", "Pip the archivist": "pip", "Mayor Root": "root",
+    Rowan: "rowan", "Council keeper": "council", "Guild keeper": "guild",
+    Gatekeeper: "gate", "Pine watchkeeper": "pine", Linus: "linus"
+  }[who];
+  villageSound.speak(clip);
   modal(
     "<small>Village voices</small><h2>" +
       who +
@@ -2090,5 +2096,5 @@ function talk() {
       tale +
       '</p><button id="again">Replay voice</button><button class="gold" onclick="$(\'modal\').close()">Back to the village</button>',
   );
-  $("again").onclick=()=>villageSound.speak(who,tale);
+  $("again").onclick=()=>villageSound.speak(clip);
 }
