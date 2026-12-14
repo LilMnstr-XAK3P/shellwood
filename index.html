@@ -1,0 +1,41 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shellwood • Linux Village</title>
+<style>
+@font-face{font-family:N;src:url(nunito.woff2)}@font-face{font-family:F;src:url(fraunces.woff2)}
+*{box-sizing:border-box}body{margin:0;background:#9ddcda;color:#282940;font:750 16px N,sans-serif;overflow:hidden}button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;border:0;background:#efe6cf;border-radius:13px;padding:9px 14px;font-weight:900}button:hover{filter:brightness(1.07);transform:translateY(-1px)}button:active{transform:translateY(2px)}[hidden]{display:none!important}canvas{display:block}h1,h2,h3,p{margin:0}h1,h2,h3{font-family:F,Georgia;line-height:1.07}h1{font-size:clamp(40px,4.35vw,68px);letter-spacing:-2px}h2{font-size:28px}h3{font-size:21px}small,label{display:block;text-transform:uppercase;font-size:12px;letter-spacing:1.65px;font-weight:1000;color:#75634e}
+.card{background:#fff8e6;border:3px solid #443248;border-radius:24px;box-shadow:0 5px #443248,0 14px 26px #23203636,inset 0 0 0 4px #ffeabc;padding:24px}
+#start{position:absolute;left:6%;top:50%;transform:translateY(-50%);width:min(415px,42vw);padding:clamp(22px,2.6vw,42px);max-height:94dvh;overflow:auto}
+#start small{color:#846028;display:flex;align-items:center;gap:10px}#start small:after{content:'';height:2px;background:#dcbf83;flex:1}
+#start h1{margin:8px 0;color:#342741}#start p{color:#715f5b;line-height:1.4}label{margin:19px 0 7px}
+#username{width:100%;background:#fffdf5;border:2px solid #cfba97;border-radius:12px;padding:10px 14px;outline-color:#8061ab}
+.row{display:flex;align-items:center;gap:10px}.swatches button{width:36px;height:36px;border-radius:50%;border:2px solid #49374740;position:relative}.selected{outline:3px solid #332947;outline-offset:2px}.selected:after{content:'✓';color:white;text-shadow:0 1px 4px #111;position:absolute;inset:5px}
+.gold{background:#ffcb58;border:2px solid #472f43;box-shadow:0 4px #593948,inset 0 3px #ffe991;padding:12px 18px;font-size:17px}#start .gold{width:100%;margin-top:24px;display:flex;justify-content:space-between}#error{color:#a54039;font-size:14px}
+#turn{position:absolute;bottom:8%;left:69%;transform:translateX(-50%);white-space:nowrap}
+.dark,#turn button,.pin{color:#fff8df;background:#29263f;border:2px solid #504561;box-shadow:0 4px #19172b,0 7px 16px #20162933}
+#hud{position:absolute;inset:0;pointer-events:none}#hud>*{pointer-events:auto;position:absolute}
+#profile{top:20px;left:22px;padding:10px 18px;border-radius:20px}#badge{font-size:28px;color:#ffce69}#profile small,#terminal small{color:#fcd57d}#nav{right:22px;top:22px}
+#quest{right:22px;top:90px;width:min(348px,34vw);max-height:calc(100% - 123px);overflow:auto;padding:21px}#quest h2{margin:9px 0 14px;font-size:25px}#quest p{margin:12px 0;line-height:1.42}#why{color:#746053;font-size:14px}#hint{display:block;background:#342d47;color:#ffe4a0;padding:12px;border-radius:10px;margin:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}#meter{height:7px;background:#e1d5bb;border-radius:5px;margin:10px 0}#bar{background:#409c84;height:100%;border-radius:6px}
+#terminal{bottom:20px;left:22px;width:min(715px,calc(100% - min(348px,34vw) - 68px));border-radius:20px;padding:13px 18px;background:#201f35f7}#log,code,textarea,#cmd,#prompt{font:600 15px/1.5 Menlo,monospace}#log{height:clamp(82px,15vh,174px);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#eee8d9;margin:8px 0}#cmd{background:none;border:0;outline:none;width:100%;min-width:0;color:white}#prompt{flex-shrink:0;white-space:pre-wrap;color:#88edd0;max-width:46%;overflow-wrap:anywhere}#terminal form{border-top:1px solid #56526b;padding-top:8px}#terminal button{color:#282940;white-space:nowrap;font-size:13px;padding:5px 10px}#terminal small{flex:1}#terminal.compact #log{display:none}
+#pins{position:absolute;inset:0;pointer-events:none;overflow:hidden}.pin{position:absolute;pointer-events:auto;transform:translate(-50%,-100%)!important;padding:5px 12px;border-radius:14px;font-size:14px;white-space:nowrap}.pin:before{content:"◆ ";color:#ffc95c}
+dialog{width:min(630px,94vw);max-height:90dvh;color:inherit}dialog::backdrop{background:#17112e88;backdrop-filter:blur(4px)}dialog h2{margin:4px 0 16px}dialog p,dialog h3{margin:14px 0}dialog button{margin:4px}dialog pre{white-space:pre-wrap;overflow-wrap:anywhere}textarea{width:100%;background:#24223c;color:#faf2dd;border-radius:12px;padding:14px;min-height:32vh}#x{float:right}#notice{top:4%;left:37%;transform:translateX(-50%);padding:10px 18px;border-radius:18px;pointer-events:none;max-width:48%}
+@media(max-width:800px),(max-height:570px){body{font-size:14px}#start{left:3%;padding:18px;width:46vw}#start h1{font-size:36px}#start label{margin-top:10px}.swatches{gap:7px}.swatches button{width:29px;height:29px;padding:0}.selected:after{inset:2px}#turn{left:74%}#quest{top:65px;right:8px;padding:14px;width:35%;max-height:calc(100% - 85px)}#quest h2{font-size:19px}#profile,#nav{top:7px;gap:4px}#profile{left:6px;padding:5px 10px}#nav{right:6px}button{padding:7px 9px}#terminal{bottom:9px;left:8px;width:62%;padding:10px}#log,#cmd,code,#prompt{font-size:13px}}
+@media(max-aspect-ratio:4/5){#start{top:auto;bottom:2%;left:4%;transform:none;width:92%;max-height:58dvh;padding:16px 22px}#start p{display:none}#start label{margin:8px 0 5px}#start .gold{margin-top:12px;padding:8px}#turn{top:2%;bottom:auto;left:50%}#quest{width:96%;right:2%;max-height:23dvh;top:70px}#terminal{width:96%;left:2%}#log{height:10vh}#nav button{font-size:12px;padding:8px 6px}#badge{display:none}#notice{top:41%;left:50%;max-width:90%}#profile{max-width:46%;overflow:hidden}}
+</style>
+<body>
+<div id="pins"></div>
+<form id="start" class="card">
+<small>✦ &nbsp; A Linux adventure</small><h1>Shellwood</h1><p>Start as a Neophyte. Cast Linux commands to build your home and become an Archmage.</p>
+<label for="username">Village username</label><input id="username" required maxlength="14" placeholder="e.g. sage" autocomplete="off" autocapitalize="none" spellcheck="false"><div id="error"></div>
+<label>Skin tone</label><div class="row swatches" id="skin"></div>
+<label>Hair color</label><div class="row swatches" id="hair"></div>
+<label>Cloak & hat</label><div class="row swatches" id="cloak"></div>
+<button class="gold">Enter the village <span>➜</span></button></form>
+<div id="turn" class="row"><button onclick="spin(-1)">↶</button><button onclick="randomize()">✦ Surprise me</button><button onclick="spin(1)">↷</button></div>
+<div id="hud" hidden>
+<div id="profile" class="dark row"><span id="badge">✦</span><div><small id="rank"></small><b id="nameplate"></b></div></div>
+<div id="nav" class="row"><button class="dark" onclick="talk()">Talk</button><button class="dark" onclick="mapView()">Map</button><button class="dark" onclick="book()">Spellbook</button><button class="dark" onclick="settings()">Menu</button></div>
+<section class="card" id="quest"><small id="stage"></small><div id="meter"><div id="bar"></div></div><h2 id="lesson"></h2><p id="goal"></p><p id="why"></p><div id="help"></div></section>
+<div id="terminal" class="dark"><div class="row"><small id="shellTitle">✦ Spell terminal</small><button onclick="walkMode()">Walk</button><button onclick="$('terminal').classList.toggle('compact')">±</button></div><div id="log" role="log"></div><form id="line" class="row"><span id="prompt"></span><input id="cmd" aria-label="Linux command" spellcheck="false" autocomplete="off" autocapitalize="none" placeholder="Type a command…"><button style="background:#ffd36c;color:#291d36">Cast ↵</button></form></div>
+<div id="notice" class="dark" hidden></div></div>
+<dialog class="card" id="modal"><button id="x" onclick="$('modal').close()">✕</button><div id="content"></div></dialog>
+<script src="three.min.js"></script>
+<script src="game.js"></script>
