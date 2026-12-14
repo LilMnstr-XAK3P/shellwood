@@ -16,6 +16,12 @@ Choose a fictional username, customize the character and enter the village. Try 
 
 Select Walk to stroll using WASD or arrow keys. Press Enter to type again. Walking is sightseeing. Using Map or clicking a landmark attempts to change directories, subject to permissions. Type the required command for lesson credit. Talk gives advice from a nearby resident.
 
+## Getting unstuck
+
+If the shed still contains items, Tux shows their names, including hidden entries. The **Type** buttons put an example in the terminal for you to inspect and run. **Move everything** puts the contents into a new sibling folder such as `shed-saved`, leaving the shed empty. Existing backup folders are kept. You still need to run `rmdir` yourself.
+
+**Undo last change** reverses one ungraded filesystem change within the current task, until you reload or reach another checkpoint. **Retry task** returns to the checkpoint, which may include things created earlier. The guide also explains wrong paths, permissions, and the difference between files and directories.
+
 ## Teaching sequence
 
 | Stage | Practice |

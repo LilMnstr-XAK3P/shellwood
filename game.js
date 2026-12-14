@@ -942,12 +942,14 @@ $("modal").onclose = () => {
   if (active) $("cmd").focus();
 };
 function retry() {
+  advice = undoState = null;
   S = clone(checkpoint);
   $("modal").close();
   log("↻ Restored this task.");
   refresh(true);
 }
 function complete() {
+  advice = undoState = null;
   let ch = S.ch;
   S.step++;
   if (!lesson()) {
@@ -980,9 +982,9 @@ function complete() {
         msg +
         '</p><button class="gold" onclick="$(\'modal\').close()">Continue ➜</button>',
     );
-    if(S.ch===2)villageSound.speak("tux-arrives");
-    if(S.ch===8)villageSound.speak("challenge");
-    if(S.ch===9)villageSound.speak("victory");
+    if (S.ch === 2) villageSound.speak("tux-arrives");
+    if (S.ch === 8) villageSound.speak("challenge");
+    if (S.ch === 9) villageSound.speak("victory");
   } else notify("✦ Spell mastered");
 }
 const commands =
@@ -1011,11 +1013,20 @@ function parse(line) {
   let cmd = words.shift(),
     a = words,
     flags = "";
+  let parents = false;
+  if (cmd === "mkdir" && ["-p", "--parents"].includes(a[0])) {
+    parents = true;
+    a.shift();
+  }
+  if (["head", "tail"].includes(cmd) && /^-n?\d+$/.test(a[0]))
+    a.splice(0, 1, "-n", a[0].replace(/^-n?/, ""));
   if (cmd === "ls") {
+    a = a.map((v) => (v === "--all" ? "-a" : v === "--almost-all" ? "-A" : v));
     for (let v of a) if (v.startsWith("-")) flags += v.slice(1);
     a = a.filter((v) => !v.startsWith("-"));
     flags = [...new Set(flags)].sort().join("");
-    if (/[^al]/.test(flags) || a.length > 1) fail("Try ls [-la] [path].");
+    flags = flags.replace("h", "");
+    if (/[^alA]/.test(flags) || a.length > 1) fail("Try ls [-la] [path].");
   }
   let args = [...a];
   if (
@@ -1043,23 +1054,330 @@ function parse(line) {
     red,
     dest,
     flags,
-    sig: JSON.stringify([S.host, S.user, sudo, cmd, args, flags, red, dest]),
+    args,
+    parents,
   };
 }
 let practice = false;
+// Compare the student's actual destination to the lesson's intended one.
+// Finishing a task from another directory must not relocate later tasks.
+function lessonBase() {
+  const cottage = home(S.name);
+  if (S.ch === 1)
+    return [
+      null,
+      cottage,
+      "/home",
+      "/home",
+      cottage,
+      cottage + "/garden",
+      cottage,
+      "/",
+      "/",
+    ][S.step];
+  if (S.ch === 4 && S.step >= 3 && S.step <= 8) return cottage + "/garden";
+  if (S.ch <= 4 || (S.ch === 8 && S.step <= 3)) return cottage;
+  if (S.ch === 7 && checkpoint.user === S.name) return cottage;
+  return checkpoint.cwd;
+}
+function targetSpell() {
+  const old = S,
+    cwd = lessonBase();
+  try {
+    S = { ...checkpoint, cwd };
+    return parse(sub(lesson()[1]));
+  } finally {
+    S = old;
+  }
+}
 function matches(line) {
   if (practice || !lesson()) return false;
-  let now = parse(line).sig,
-    original = S;
+  const actual = parse(line),
+    goal = targetSpell();
+  if (
+    S.host !== checkpoint.host ||
+    S.user !== checkpoint.user ||
+    actual.cmd !== goal.cmd ||
+    actual.sudo !== goal.sudo ||
+    actual.red !== goal.red ||
+    actual.dest !== goal.dest
+  )
+    return false;
+  if (actual.cmd === "ls") {
+    const flags = actual.flags.replace("A", "a");
+    if (![...goal.flags].every((f) => flags.includes(f))) return false;
+    if (goal.red && flags !== goal.flags) return false;
+  }
+  if (["touch", "mkdir", "rm", "rmdir"].includes(actual.cmd))
+    return actual.args.includes(goal.args[0]);
+  if (
+    actual.cmd === "cd" &&
+    actual.args[1] === "relative" &&
+    S.cwd === actual.args[0]
+  )
+    return false;
+  return JSON.stringify(actual.args) === JSON.stringify(goal.args);
+}
+let advice = null,
+  undoState = null;
+const quotePath = (p) => (/^[a-zA-Z0-9_./~-]+$/.test(p) ? p : '"' + p + '"');
+function draft(command) {
+  $("cmd").value = command;
+  $("cmd").focus();
+  $("cmd").setSelectionRange(command.length, command.length);
+}
+function suggest(message, command = "", extra = {}) {
+  advice = { message, command, ...extra };
+}
+function safeSpot(folder) {
+  const fs = host().fs,
+    stem = parent(folder) + "/" + base(folder) + "-saved";
+  let dest = stem,
+    n = 2;
+  while (fs[dest]) dest = stem + "-" + n++;
+  return dest;
+}
+function belongings(folder) {
+  return Object.keys(host().fs)
+    .filter((v) => v.startsWith(folder + "/"))
+    .sort();
+}
+function canPack(folder) {
+  const fs = host().fs;
+  return (
+    S.host === "shellwood" &&
+    S.user === S.name &&
+    folder.startsWith(home() + "/") &&
+    S.cwd !== folder &&
+    !S.cwd.startsWith(folder + "/") &&
+    [parent(folder), folder, ...belongings(folder)].every(
+      (v) =>
+        fs[v]?.owner === S.user &&
+        (fs[v].text !== null || Number(fs[v].mode[0]) === 7),
+    )
+  );
+}
+function blocked(folder) {
+  const fs = host().fs,
+    items = belongings(folder).filter((v) => parent(v) === folder);
+  const example = items.find((v) => fs[v].text !== null) || items[0];
+  const names = items
+    .slice(0, 6)
+    .map((v) => base(v) + (fs[v].text === null ? "/" : ""))
+    .join(", ");
+  const movable = canPack(folder);
+  const dest = movable ? safeSpot(folder) : null;
+  let tip =
+    "rmdir only removes empty folders. Inside " +
+    folder +
+    " I found " +
+    names +
+    (items.length > 6 ? " and " + (items.length - 6) + " more" : "") +
+    ". Names starting with a dot are hidden. Use ls -a to see them. ";
+  tip +=
+    "Move things you want to keep with mv. Only use rm on a file you no longer need.";
+  if (movable)
+    tip +=
+      " I can move everything inside to " +
+      dest +
+      " without deleting anything.";
+  let sample = "";
+  if (movable && example) {
+    let to = parent(folder) + "/" + base(example),
+      n = 1;
+    while (fs[to] || to === dest)
+      to = parent(folder) + "/" + base(example) + "-" + n++;
+    sample = "mv " + quotePath(example) + " " + quotePath(to);
+  }
+  suggest(tip, "ls -a " + quotePath(folder), { folder, dest, sample });
+}
+function packContents(folder, dest) {
+  const fs = host().fs;
+  if (!canPack(folder) || fs[dest] || !belongings(folder).length) return;
+  undoState = clone(S);
+  fs[dest] = { owner: S.user, group: S.user, mode: "700", text: null };
+  for (const src of belongings(folder)) {
+    fs[dest + src.slice(folder.length)] = fs[src];
+    delete fs[src];
+  }
+  log("✦ Tux moved the contents of " + folder + " to " + dest + ".");
+  suggest(
+    "Everything is safe in " +
+      dest +
+      ". The original folder is empty. Try rmdir again.",
+    "rmdir " + quotePath(folder),
+  );
+  refresh();
+  $("cmd").focus();
+}
+function renderCoach() {
+  const root = $("coach");
+  root.replaceChildren();
+  root.hidden = !advice;
+  if (!advice) return;
+  const { message, command, folder, dest, sample } = advice;
+  const heading = document.createElement("strong"),
+    text = document.createElement("div");
+  heading.textContent = S.ch >= 2 ? "Tux can help" : "Village guide";
+  text.textContent = message;
+  root.append(heading, text);
+  function button(label, fn) {
+    const el = document.createElement("button");
+    el.textContent = label;
+    el.onclick = fn;
+    root.append(el);
+  }
+  if (command) button("Type " + command, () => draft(command));
+  if (sample) button("Type " + sample, () => draft(sample));
+  if (dest)
+    button("Move everything to " + base(dest), () =>
+      packContents(folder, dest),
+    );
+  if (undoState) button("Undo last change", undoChange);
+  button("Dismiss", () => {
+    advice = null;
+    refresh();
+    $("cmd").focus();
+  });
+  $("quest").scrollTop = 0;
+}
+function undoChange() {
+  if (!undoState) return;
+  S = undoState;
+  undoState = null;
+  advice = null;
+  log("↶ Undid the last change in this task.");
+  refresh(true);
+  $("cmd").focus();
+}
+function guideError(line, msg) {
+  if (advice) return;
+  let parsed;
   try {
-    S = checkpoint;
-    return now === parse(sub(lesson()[1])).sig;
-  } finally {
-    S = original;
+    parsed = parse(line);
+  } catch {}
+  const cmd = parsed?.cmd;
+  if (msg.includes("village root"))
+    return suggest(
+      "The root directory / contains the entire village. Use pwd to check where you are.",
+      "pwd",
+    );
+  if (/Permission denied|Administrator access|sudo sealed/.test(msg))
+    suggest(
+      "This area is protected. Check who you are and look at the permissions with ls -l in the parent folder. You can return home with cd ~.",
+      "whoami",
+    );
+  else if (/already exists/.test(msg))
+    suggest(
+      "That name is already taken. Check what’s there first. To keep both items, rename the old one with mv. You can also undo your last change.",
+      "ls -la",
+    );
+  else if (/No such file|Not a directory/.test(msg)) {
+    const missing = msg.split(": ")[0],
+      dir = parent(missing);
+    if (
+      lesson() &&
+      !exams.includes(S.ch) &&
+      S.cwd !== lessonBase() &&
+      S.host === checkpoint.host &&
+      S.user === checkpoint.user &&
+      host().fs[lessonBase()]?.text === null
+    ) {
+      return suggest(
+        "You’re in " +
+          S.cwd +
+          ". Your example starts in " +
+          lessonBase() +
+          ". Go back there first, then try the spell again. Check spelling and capital letters, too.",
+        "cd " + quotePath(lessonBase()),
+      );
+    }
+    const list = host().fs[dir]?.text === null ? dir : S.cwd;
+    suggest(
+      "Check the spelling and capitalization. You’re in " +
+        S.cwd +
+        ". A path starting with / begins at the village square. Look for the name in " +
+        list +
+        ".",
+      "ls -la " + quotePath(list),
+    );
+  } else if (/Unknown spell/.test(msg)) {
+    const guess =
+      commands.find((c) => c === cmd?.toLowerCase()) ||
+      commands.find((c) => c.startsWith(cmd?.slice(0, 2)) && cmd?.length > 1);
+    suggest(
+      (guess ? "Did you mean " + guess + "? " : "") +
+        "Command names are lowercase. Put a space between the command and its path. Open Spellbook for examples.",
+    );
+  } else if (cmd === "rm" || cmd === "rmdir")
+    suggest(
+      "Use rm for a file and rmdir for an empty folder. Check what you’re about to remove first.",
+      "ls -la",
+    );
+  else
+    suggest(
+      "Check the command, spaces and number of arguments. Press ↑ to edit your last command. Retry task returns to your checkpoint.",
+    );
+}
+function guideSuccess(line, previous) {
+  if (!lesson() || advice) return;
+  const actual = parse(line),
+    goal = targetSpell();
+  if (
+    previous?.folder &&
+    host().fs[previous.folder]?.text === null &&
+    S.cwd !== previous.folder &&
+    !S.cwd.startsWith(previous.folder + "/") &&
+    canPack(previous.folder)
+  ) {
+    if (belongings(previous.folder).length) blocked(previous.folder);
+    else
+      suggest(
+        "The folder is empty now. Try removing it again.",
+        "rmdir " + quotePath(previous.folder),
+      );
+    return;
+  }
+  if (exams.includes(S.ch)) return;
+  if (actual.cmd === "cd" && goal.cmd === "cd") {
+    const kind = goal.args[1];
+    suggest(
+      "You’re in " +
+        S.cwd +
+        ". This task asks for " +
+        (kind === "relative"
+          ? "a relative path from " + lessonBase()
+          : kind === "absolute"
+            ? "an absolute path starting with /"
+            : "the ~ shortcut") +
+        ". You can return to the starting point first.",
+      "cd " + quotePath(lessonBase()),
+    );
+  } else if (
+    S.cwd !== lessonBase() &&
+    S.host === checkpoint.host &&
+    S.user === checkpoint.user
+  ) {
+    suggest(
+      "You’re in " +
+        S.cwd +
+        ". The spellbook examples start in " +
+        lessonBase() +
+        ". Return there or adjust the path from here.",
+      "cd " + quotePath(lessonBase()),
+    );
+  } else if (actual.cmd === goal.cmd && actual.cmd === "ls") {
+    suggest(
+      "Check which details the task asks for. The -a flag includes hidden names. The -l flag adds permissions, owner and group.",
+    );
+  } else if (actual.cmd === goal.cmd) {
+    suggest(
+      "The command worked. Check the target path, options and destination against your task. Use ↑ to edit the last command.",
+    );
   }
 }
 function execute(line) {
-  let { cmd: c, sudo, a, red, dest, flags } = parse(line),
+  let { cmd: c, sudo, a, red, dest, flags, parents } = parse(line),
     ok = matches(line),
     h = host(),
     { fs, users, groups } = h,
@@ -1193,7 +1511,9 @@ function execute(line) {
           .sort();
         list = flags.includes("a")
           ? [".", "..", ...list]
-          : list.filter((v) => v[0] !== ".");
+          : flags.includes("A")
+            ? list
+            : list.filter((v) => v[0] !== ".");
       }
       out = list
         .map((v) => {
@@ -1232,29 +1552,101 @@ function execute(line) {
       break;
     case "mkdir":
     case "touch":
-      need(1);
-      write(p, c === "mkdir" ? null : "", true);
-      break;
     case "rm":
-    case "rmdir":
-      need(1);
-      traverse(p);
-      dir(parent(p), 2);
-      if ((node(p).text === null) !== (c === "rmdir"))
-        fail("Use rm for files and rmdir for empty directories.");
-      if (
-        p === "/" ||
-        p === S.cwd ||
-        Object.keys(fs).some((v) => parent(v) === p)
-      )
-        fail("Directory busy or not empty");
-      delete fs[p];
+    case "rmdir": {
+      if (!a.length) fail("Expected at least one path.");
+      if (a.some((v) => !v || v.startsWith("-")))
+        fail(
+          "Unsupported option. Use a path, or ./ before a name starting with a dash.",
+        );
+      for (const name of a) {
+        const v = path(name);
+        if (c === "touch") {
+          write(v, "", true);
+          continue;
+        }
+        if (c === "mkdir") {
+          if (parents) {
+            let current = "";
+            for (const part of v.split("/").filter(Boolean)) {
+              current += "/" + part;
+              if (!fs[current]) write(current, null);
+              else dir(current);
+            }
+          } else {
+            if (fs[v]?.text === null && canPack(v)) {
+              suggest(
+                "This folder already exists. Use mkdir -p to keep it and everything inside. The -p option also creates missing parents.",
+                "mkdir -p " + quotePath(v),
+              );
+              fail("Directory already exists");
+            }
+            write(v, null);
+          }
+          continue;
+        }
+        traverse(v);
+        const folder = node(v).text === null;
+        if (folder && c === "rm") {
+          suggest(
+            "That’s a folder. rm removes files. Use ls -a to check inside first, then rmdir once it’s empty.",
+            "ls -a " + quotePath(v),
+          );
+          fail(v + ": Is a directory");
+        }
+        if (!folder && c === "rmdir") {
+          suggest(
+            "That’s a file. rmdir only removes empty folders. Inspect this file first. If you no longer need it, use rm instead.",
+            "file " + quotePath(v),
+          );
+          fail(v + ": Not a directory");
+        }
+        if (v === "/") fail("The village root cannot be removed.");
+        if (folder && (S.cwd === v || S.cwd.startsWith(v + "/"))) {
+          suggest(
+            "You’re standing inside that folder. Leave it first, then try again from outside.",
+            "cd " + quotePath(parent(v)),
+          );
+          fail("Leave the directory first");
+        }
+        dir(parent(v), 2);
+        if (folder && belongings(v).length) {
+          allow(v, 4);
+          blocked(v);
+          fail(
+            v +
+              ": Directory not empty. rmdir only removes empty folders. Try ls -a " +
+              quotePath(v),
+          );
+        }
+        delete fs[v];
+      }
       break;
+    }
     case "cp":
     case "mv": {
       need(2);
-      let txt = read(p);
       if (fs[q]?.text === null) q = path(q + "/" + base(p));
+      if (c === "mv" && fs[p]?.text === null) {
+        traverse(p);
+        traverse(q);
+        dir(parent(p), 2);
+        dir(parent(q), 2);
+        if (
+          p === "/" ||
+          fs[q] ||
+          q.startsWith(p + "/") ||
+          S.cwd === p ||
+          S.cwd.startsWith(p + "/")
+        )
+          fail("Choose a fresh name outside the folder and leave it first.");
+        for (const src of [p, ...belongings(p)]) {
+          fs[q + src.slice(p.length)] = fs[src];
+          delete fs[src];
+        }
+        break;
+      }
+      let txt = read(p);
       if (p === q) fail("Same file");
       if (c === "mv") dir(parent(p), 2);
       write(q, txt);
@@ -1324,6 +1716,7 @@ function execute(line) {
         area.focus();
       }
       function commit() {
+        undoState = clone(S);
         let val = area.value;
         write(p, val + (val && !val.endsWith("\n") ? "\n" : ""));
         $("modal").close();
@@ -1576,7 +1969,20 @@ function landmarks() {
     ["/home/elm", -6, 12, "Elm"],
   ].filter(([v]) => host().fs[v]);
 }
+// A retry can restore clutter created in a previous task.
+function checkWorkshop() {
+  if (S.ch !== 2 || S.step !== 7 || S.user !== S.name || S.host !== "shellwood") return;
+  const shed = home() + "/garden/shed";
+  if (!host().fs[shed]) {
+    suggest("Your shed is already gone. Rebuild it so you can practice removing an empty folder.", "mkdir -p " + quotePath(shed));
+  } else if (host().fs[shed].text !== null) {
+    suggest("A file is using the shed’s name. Move that file to a fresh name before rebuilding the folder.", "mv " + quotePath(shed) + " " + quotePath(safeSpot(shed)));
+  } else if (S.cwd === shed || S.cwd.startsWith(shed + "/")) {
+    suggest("You’re inside the shed. Step outside before you try to remove it.", "cd " + home());
+  } else if (canPack(shed) && belongings(shed).length) blocked(shed);
+}
 function refresh(jump = false) {
+  if (jump && !advice) checkWorkshop();
   let l = lesson(),
     exam = exams.includes(S.ch),
     ch = chapters[S.ch],
@@ -1610,13 +2016,31 @@ function refresh(jump = false) {
         : "") + '<button onclick="retry()">Retry task</button>'
     : "";
   if (l && !exam) {
-    $("hint").textContent = sub(l[1]);
+    let spell = sub(l[1]);
+    if (
+      S.cwd !== lessonBase() &&
+      S.user === checkpoint.user &&
+      S.host === checkpoint.host &&
+      !/^(cd [/~]|whoami|pwd|type |exit|ssh|sudo|ip |ping |getent |systemctl |journalctl |su )/.test(
+        spell,
+      )
+    ) {
+      spell = "cd " + quotePath(lessonBase()) + "\n" + spell;
+    }
+    $("hint").textContent = spell;
     $("reveal").onclick = () => {
       $("hint").hidden = !$("hint").hidden;
       $("reveal").textContent = $("hint").hidden ? "Show spell" : "Hide spell";
       $("cmd").focus();
     };
   }
+  if (undoState) {
+    const undo = document.createElement("button");
+    undo.textContent = "Undo last change";
+    undo.onclick = undoChange;
+    if (!advice) $("help").append(undo);
+  }
+  renderCoach();
   $("shellTitle").textContent = S.user + "@" + S.host;
   $("prompt").textContent =
     (S.cwd === home() ? "~" : S.cwd) + (S.user === "root" ? " #" : " $");
@@ -1737,6 +2161,9 @@ async function run(line, grade = true) {
     $("log").textContent = "";
     return;
   }
+  const before = clone(S),
+    previous = advice;
+  advice = null;
   let old = S.cwd,
     prior = S.step,
     chapter = S.ch;
@@ -1750,10 +2177,25 @@ async function run(line, grade = true) {
       }
     } else {
       await execute(line);
-      if (!edit && lesson() && prior === S.step && chapter === S.ch)
-        log("◇ Command ran. The task is still open.");
+      if (!edit && prior === S.step && chapter === S.ch) {
+        if (
+          JSON.stringify(before[before.host]) !== JSON.stringify(S[before.host])
+        )
+          undoState = before;
+        if (lesson()) guideSuccess(line, previous);
+        if (advice)
+          log(
+            "◇ " +
+              (S.ch >= 2 ? "Tux" : "Village guide") +
+              " has a suggestion in the quest panel.",
+          );
+      }
     }
   } catch (e) {
+    S = before;
+    if (advice?.folder && host().fs[advice.folder]?.text === null)
+      blocked(advice.folder);
+    guideError(line, e.message);
     log("✗ " + e.message);
   }
   if (old !== S.cwd || S.step !== prior || !edit) refresh();
@@ -2084,9 +2526,15 @@ function talk() {
   }
   const clip = {
     Tux: S.ch < 2 ? "tux-egg" : "tux-tip",
-    Iris: "iris", "Pip the archivist": "pip", "Mayor Root": "root",
-    Rowan: "rowan", "Council keeper": "council", "Guild keeper": "guild",
-    Gatekeeper: "gate", "Pine watchkeeper": "pine", Linus: "linus"
+    Iris: "iris",
+    "Pip the archivist": "pip",
+    "Mayor Root": "root",
+    Rowan: "rowan",
+    "Council keeper": "council",
+    "Guild keeper": "guild",
+    Gatekeeper: "gate",
+    "Pine watchkeeper": "pine",
+    Linus: "linus",
   }[who];
   villageSound.speak(clip);
   modal(
@@ -2096,5 +2544,5 @@ function talk() {
       tale +
       '</p><button id="again">Replay voice</button><button class="gold" onclick="$(\'modal\').close()">Back to the village</button>',
   );
-  $("again").onclick=()=>villageSound.speak(clip);
+  $("again").onclick = () => villageSound.speak(clip);
 }
