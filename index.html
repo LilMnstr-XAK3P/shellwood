@@ -25,6 +25,14 @@ dialog{width:min(630px,94vw);max-height:90dvh;color:inherit}dialog::backdrop{bac
 #start{top:calc((100% - var(--barHeight,32px))/2);max-height:calc(94dvh - var(--barHeight,32px))}
 #turn{bottom:calc(5% + var(--barHeight,32px))}
 @media(max-aspect-ratio:4/5){#start{top:auto;bottom:calc(2% + var(--barHeight,32px));max-height:min(58dvh,calc(96dvh - var(--barHeight,32px)))}#turn{bottom:auto}}
+#startSound{position:absolute;right:16px;top:16px}
+#mixer label{display:grid;grid-template-columns:110px 1fr 50px;align-items:center;gap:12px;margin:20px 0}
+#mixer input{width:100%;min-width:0;accent-color:#7050ab;cursor:pointer}
+#mixer output{text-align:right}
+#sample:disabled{opacity:.45}
+#shellTitle{overflow-wrap:anywhere}
+@media(max-aspect-ratio:4/5){#startSound{top:9%;right:3%}}
+@media(max-width:520px){#terminal .row{gap:5px}#terminal button{font-size:11px;padding:5px 7px}#shellTitle{font-size:10px;letter-spacing:.5px}#mixer label{grid-template-columns:88px 1fr 40px;gap:6px}}
 </style>
 <body>
 <div id="pins"></div>
@@ -35,12 +43,13 @@ dialog{width:min(630px,94vw);max-height:90dvh;color:inherit}dialog::backdrop{bac
 <label>Hair color</label><div class="row swatches" id="hair"></div>
 <label>Cloak & hat</label><div class="row swatches" id="cloak"></div>
 <button class="gold">Enter the village <span>➜</span></button></form>
+<button type="button" id="startSound" class="soundButton dark" onclick="villageSound.controls()">♫ Sound</button>
 <div id="turn" class="row"><button onclick="spin(-1)">↶</button><button onclick="randomize()">✦ Surprise me</button><button onclick="spin(1)">↷</button></div>
 <div id="hud" hidden>
 <div id="profile" class="dark row"><span id="badge">✦</span><div><small id="rank"></small><b id="nameplate"></b></div></div>
 <div id="nav" class="row"><button class="dark" onclick="talk()">Talk</button><button class="dark" onclick="mapView()">Map</button><button class="dark" onclick="book()">Spellbook</button><button class="dark" onclick="settings()">Menu</button></div>
 <section class="card" id="quest"><small id="stage"></small><div id="meter"><div id="bar"></div></div><h2 id="lesson"></h2><p id="goal"></p><p id="why"></p><div id="help"></div></section>
-<div id="terminal" class="dark"><div class="row"><small id="shellTitle">✦ Spell terminal</small><button onclick="walkMode()">Walk</button><button onclick="$('terminal').classList.toggle('compact')">±</button></div><div id="log" role="log"></div><form id="line" class="row"><span id="prompt"></span><input id="cmd" aria-label="Linux command" spellcheck="false" autocomplete="off" autocapitalize="none" placeholder="Type a command…"><button style="background:#ffd36c;color:#291d36">Cast ↵</button></form></div>
+<div id="terminal" class="dark"><div class="row"><small id="shellTitle">✦ Spell terminal</small><button type="button" class="soundButton" onclick="villageSound.controls()">♫ Sound</button><button onclick="walkMode()">Walk</button><button onclick="$('terminal').classList.toggle('compact')">±</button></div><div id="log" role="log"></div><form id="line" class="row"><span id="prompt"></span><input id="cmd" aria-label="Linux command" spellcheck="false" autocomplete="off" autocapitalize="none" placeholder="Type a command…"><button style="background:#ffd36c;color:#291d36">Cast ↵</button></form></div>
 <div id="notice" class="dark" hidden></div></div>
 <dialog class="card" id="modal"><button id="x" onclick="$('modal').close()">✕</button><div id="content"></div></dialog>
 <div id="bottomBar"><footer>© 2026 Creative idea and design by Lily Morningstar. All rights reserved. Design, code and content may not be copied or reused without the author's permission.</footer></div>
@@ -48,4 +57,5 @@ dialog{width:min(630px,94vw);max-height:90dvh;color:inherit}dialog::backdrop{bac
 new ResizeObserver(([entry]) => document.documentElement.style.setProperty("--barHeight", entry.target.offsetHeight + "px")).observe(document.getElementById("bottomBar"));
 </script>
 <script src="three.min.js"></script>
-<script src="game.js"></script>
+<script src="sound.js?v=1"></script>
+<script src="game.js?v=audio1"></script>

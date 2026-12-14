@@ -955,6 +955,7 @@ function complete() {
     S.step = 1;
   }
   checkpoint = clone(S);
+  villageSound.chime(ch !== S.ch);
   log("✦ Spell mastered!");
   if (ch !== S.ch) {
     chapterStart = clone(S);
@@ -979,6 +980,9 @@ function complete() {
         msg +
         '</p><button class="gold" onclick="$(\'modal\').close()">Continue ➜</button>',
     );
+    if(S.ch===2)villageSound.speak("Tux","Hello, I’m Tux! Let’s build something together.");
+    if(S.ch===8)villageSound.speak("Linus","Ready, Archmage? Let the final duel begin!");
+    if(S.ch===9)villageSound.speak("Mayor Root","Both villages are safe. Well done, keeper of Shellwood!");
   } else notify("✦ Spell mastered");
 }
 const commands =
@@ -1884,6 +1888,7 @@ function begin() {
   look = S.look;
   dress();
   angle = 0;
+  $("startSound").hidden = true;
   $("start").hidden = $("turn").hidden = true;
   $("hud").hidden = false;
   refresh(true);
@@ -1917,6 +1922,7 @@ $("start").onsubmit = (e) => {
   };
   chapterStart = checkpoint = clone(S);
   begin();
+  villageSound.speak("Mayor Root","Welcome to Shellwood, young mage!");
 };
 dress();
 pet.visible = false;
@@ -2076,11 +2082,13 @@ function talk() {
     tale =
       "Two villages depend on your spells. Each task breaks one of my fourteen wards. Check your identity and your host before you act.";
   }
+  villageSound.speak(who,tale);
   modal(
     "<small>Village voices</small><h2>" +
       who +
       "</h2><p>" +
       tale +
-      '</p><button class="gold" onclick="$(\'modal\').close()">Back to the village</button>',
+      '</p><button id="again">Replay voice</button><button class="gold" onclick="$(\'modal\').close()">Back to the village</button>',
   );
+  $("again").onclick=()=>villageSound.speak(who,tale);
 }
