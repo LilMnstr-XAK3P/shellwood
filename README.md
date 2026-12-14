@@ -4,6 +4,12 @@
 
 An offline 3D Linux learning game for a keyboard and a WebGL-capable browser. Open index.html with the other files beside it. The standalone Shellwood.html edition bundles the same game into one file.
 
+## Download for your LMS
+
+[Download Shellwood SCORM 1.2 (ZIP)](https://lilmnstr-xak3p.github.io/shellwood/Shellwood-SCORM-1.2.zip)
+
+Upload the ZIP directly to your LMS as a SCORM 1.2 activity. Leave it zipped. Students can resume their progress and earn a passing score by completing all 92 challenges.
+
 ## Playing
 
 Choose a fictional username, customize the character and enter the village. Try whoami first. Type a spell and press Return. The terminal accepts a teaching subset of Linux commands. Use Show spell during lessons, the up arrow to recall a command, and Retry task to restore the current checkpoint. Menu also lets you restart a chapter. Browser storage keeps one adventure per origin when available. Export progress record is a JSON snapshot for inspection only.
