@@ -502,10 +502,17 @@ const downtown = [
   ],
   [
     "/usr/bin",
-    0,
-    -30,
-    "Park tool kiosk",
-    "A collection of executable programs. Look inside with ls /usr/bin.",
+    6.5,
+    -29,
+    "Tool warehouse",
+    "The park’s tool warehouse holds user commands. /bin is a symbolic link to this directory.",
+  ],
+  [
+    "/usr/sbin",
+    14,
+    -29,
+    "Service warehouse",
+    "Administrative programs are stored here. /sbin points to the same warehouse.",
   ],
   [
     "/var",
@@ -533,14 +540,14 @@ const downtown = [
     6.5,
     -29,
     "Tool warehouse",
-    "Essential user commands such as ls and cp are stored here. On many systems /bin links to /usr/bin.",
+    "This entrance is a symbolic link to /usr/bin. Try readlink /bin to see the destination.",
   ],
   [
     "/sbin",
     14,
     -29,
     "Service warehouse",
-    "System administration tools live here. Some need elevated privileges to run.",
+    "This entrance is a symbolic link to /usr/sbin. Some tools inside need elevated privileges.",
   ],
   [
     "/mnt",
@@ -592,9 +599,13 @@ function lot(x, z, w, d, h, color, trim) {
   return p;
 }
 function entrance(p, x, z) {
-  box(p, wood, x, 1.13, z, 1.55, 2.26, 0.22);
-  box(p, jade, x, 1.06, z + 0.08, 1.27, 2.11, 0.16);
-  box(p, gold, x, 0.94, z + 0.18, 0.12, 0.36, 0.1);
+  if (p.position.x === -15 && p.position.z === -33.4) {
+    box(p, ink, x, 1.13, z, 1.55, 2.26, 0.22);
+  } else {
+    box(p, wood, x, 1.13, z, 1.55, 2.26, 0.22);
+    box(p, jade, x, 1.06, z + 0.08, 1.27, 2.11, 0.16);
+    box(p, gold, x, 0.94, z + 0.18, 0.12, 0.36, 0.1);
+  }
   for (let i = 0; i < 2; i++)
     box(
       p,
@@ -1122,6 +1133,62 @@ function batch(root) {
     root.add(m);
   }
 }
+// Raised beds flank the open path from the cottage to the backyard.
+for (const [x, z] of [
+  [-16.65, 8.32],
+  [-16.65, 10.13],
+  [-13.27, 7.62],
+]) {
+  const bed = group(world, x, 0, z);
+  box(bed, wood, 0, 0.17, 0, 2.28, 0.34, 1.17);
+  box(bed, 0x643933, 0, 0.355, 0, 2.06, 0.07, 0.99);
+  for (const s of [-1, 1]) {
+    box(bed, 0xe3a159, 0, 0.4, s * 0.56, 2.35, 0.13, 0.12);
+    for (let k = -2; k <= 2; k++) {
+      const dx = k * 0.41,
+        dz = s * 0.237;
+      ball(bed, 0x4a9c52, dx, 0.52, dz, 0.195, 0.17, 0.165);
+      ball(
+        bed,
+        [0xff9d29, 0xff575c, 0xffdf73][k + 2 > 2 ? k - 1 : k + 2],
+        dx,
+        0.67,
+        dz,
+        0.122,
+        0.139,
+        0.135,
+      );
+    }
+  }
+}
+for (const x of [-15.04, -12.03]) {
+  cyl(world, wood, x, 1.21, 7.8, 0.11, 2.42);
+  for (let j = 0; j < 7; j++) {
+    ball(
+      world,
+      0x338452,
+      x + 0.11 * Math.sin(j * 2),
+      0.36 + j * 0.34,
+      7.82,
+      0.18,
+      0.215,
+      0.18,
+    );
+    if (j % 2 === 0) ball(world, 0xff9ab5, x, 0.36 + j * 0.34, 8, 0.109);
+  }
+}
+box(world, wood, -13.54, 2.41, 7.8, 3.58, 0.17, 0.25);
+for (let i = 0; i < 12; i++)
+  ball(
+    world,
+    i % 3 === 1 ? 0xffb8cc : 0x5da942,
+    -15.22 + i * 0.3,
+    2.56,
+    7.81,
+    0.23,
+    0.18,
+    0.25,
+  );
 batch(world);
 let palettes = {
     skin: ["#ffcf9d", "#ecab76", "#bf794e", "#8e503b", "#593328"],
@@ -3388,6 +3455,7 @@ function guilds() {
   }
 }
 function walkMode() {
+  stopJourney();
   if (interior) leaveInterior();
   document.activeElement?.blur();
   walking = true;
@@ -3457,6 +3525,57 @@ let S,
   edit = null,
   token = 0;
 // Add the same district to fresh systems and older checkpoints, once per host.
+// Move legacy warehouse contents once. Both public entrances then resolve to
+// the same directory; the prompt keeps the logical spelling used with cd.
+function mergeWarehouses(fs) {
+  for (const short of ["/bin", "/sbin"]) {
+    const canonical = "/usr" + short;
+    fs[canonical] ??= { text: null, owner: "root", group: "root", mode: "755" };
+    if (fs[short]?.link === canonical) continue;
+    for (const source of Object.keys(fs).filter((p) =>
+      p.startsWith(short + "/"),
+    )) {
+      const dest = "/usr" + source;
+      if (!fs[dest]) fs[dest] = fs[source];
+      else if (fs[dest].text !== fs[source].text) {
+        let backup = dest + ".legacy";
+        while (fs[backup]) backup += "~";
+        fs[backup] = fs[source];
+      }
+      delete fs[source];
+    }
+    fs[short] = {
+      link: canonical,
+      text: canonical,
+      mode: "777",
+      owner: "root",
+      group: "root",
+    };
+  }
+}
+function warehousePath(v) {
+  const short = v.split("/")[1];
+  if (
+    (short === "bin" || short === "sbin") &&
+    host().fs["/" + short]?.link === "/usr/" + short
+  )
+    return "/usr" + v;
+  return v;
+}
+function warehouseListing(v, flags) {
+  const p = path(v);
+  if (p !== "/bin" && p !== "/sbin") return p;
+  if (
+    !/[ld]/.test(flags) ||
+    (!v.startsWith("/") && !v.startsWith("../")) ||
+    v.endsWith("/")
+  )
+    return warehousePath(p);
+  return p;
+}
+function isGarden(v) {
+  return S.host === "shellwood" && v === home(S.name) + "/garden";
+}
 function installDistrict(fs) {
   if (fs["/usr/share/doc/shellwood/guide.txt"]) return;
   function add(path, text = null, mode = text === null ? "755" : "644") {
@@ -3581,6 +3700,10 @@ const host = () => S[S.host],
   parent = (p) => p.slice(0, p.lastIndexOf("/")) || "/",
   base = (p) => p.split("/").pop();
 function path(a = ".") {
+  const p = logicalPath(a);
+  return /^\/(s?bin)\//.test(p) ? warehousePath(p) : p;
+}
+function logicalPath(a = ".") {
   if (a === "~" || a.startsWith("~/")) a = home() + a.slice(1);
   let parts = [];
   for (let bit of (a.startsWith("/") ? a : S.cwd + "/" + a).split("/"))
@@ -3690,6 +3813,7 @@ function seedTown(h, name, remote) {
   h.day = 1;
   h.fs["/proc/cpuinfo"].text =
     "processor   0\nmodel name  Shellwood virtual CPU\n";
+  mergeWarehouses(h.fs);
   return h;
 }
 function physical(v, last = true) {
@@ -4386,7 +4510,7 @@ function guideSuccess(line, previous) {
     );
   }
 }
-function execute(line) {
+function execute(line, onDirectory) {
   let { cmd: c, sudo, a, red, dest, flags, parents } = parse(line),
     ok = matches(line),
     h = host(),
@@ -4805,7 +4929,7 @@ function execute(line) {
       break;
     case "cd":
       if (sudo || a.length > 1) fail("Use cd [directory]");
-      p = b === "-" ? S.prev : b ? p : home();
+      p = b === "-" ? S.prev : b ? logicalPath(b) : home();
       if (!p) fail("No previous directory yet.");
       if (level() < 2 && p !== "/" && p !== "/home" && !p.startsWith(home()))
         fail("That district opens in Level 2.");
@@ -4813,11 +4937,14 @@ function execute(line) {
       dir(physical(p));
       S.prev = S.cwd;
       S.cwd = p;
+      onDirectory?.(p);
       if (b === "-") out = p;
       break;
     case "ls":
       out = (a.length ? a : ["."])
-        .map((v) => listing(physical(path(v), v.endsWith("/")), v))
+        .map((v) =>
+          listing(physical(warehouseListing(v, flags), v.endsWith("/")), v),
+        )
         .join("\n");
       break;
     case "ln": {
@@ -5893,31 +6020,35 @@ function refresh(jump = false) {
   }
   buildings.length = permanentCount;
   $("pins").replaceChildren(...flock.map((b) => b.button));
-  markers = places.map(([v, x, z, n]) => {
-    let el = document.createElement("button");
-    el.className = "pin";
-    el.textContent =
-      S.host === "pine"
-        ? "Pine village"
-        : v === home(S.name)
-          ? "~  " + S.name
-          : v === home(S.name) + "/garden"
-            ? "~/garden"
-            : v;
-    if (v === S.cwd && cityInfo.has(v))
-      el.textContent = v + " · " + (v === "/proc" ? "Read" : "Knock");
-    el.title = n + " • Walk here or knock at the door";
-    el.onclick = () => approach(v);
-    $("pins").append(el);
-    return [
-      el,
-      new T.Vector3(
-        x,
-        v === "/home" ? 4 : v === "/" || v.endsWith("garden") ? 1.7 : 3.5,
-        z - 1.8,
-      ),
-    ];
-  });
+  markers = places
+    .filter(([v]) => v !== "/bin" && v !== "/sbin")
+    .map(([v, x, z, n]) => {
+      let el = document.createElement("button");
+      el.className = "pin";
+      el.textContent =
+        S.host === "pine"
+          ? "Pine village"
+          : v === home(S.name)
+            ? "~  " + S.name
+            : v === home(S.name) + "/garden"
+              ? "~/garden"
+              : v;
+      if (!journey && v === S.cwd && cityInfo.has(v))
+        el.textContent = v + " · " + (v === "/proc" ? "Read" : "Knock");
+      if (v === "/usr/bin" || v === "/usr/sbin")
+        el.textContent = v + " · " + v.slice(4);
+      el.title = n + " • Walk here or knock at the door";
+      el.onclick = () => approach(v);
+      $("pins").append(el);
+      return [
+        el,
+        new T.Vector3(
+          x,
+          v === "/home" ? 4 : v === "/" || v.endsWith("garden") ? 1.7 : 3.5,
+          z - 1.8,
+        ),
+      ];
+    });
   props.clear();
   let fs = host().fs;
   Object.keys(fs)
@@ -6000,9 +6131,30 @@ function refresh(jump = false) {
     x = extra[1];
     z = extra[2];
   }
+  if (
+    journey &&
+    (jump ||
+      journey.host !== S.host ||
+      journey.ch !== S.ch ||
+      journey.dest !== S.cwd)
+  )
+    stopJourney();
+  if (journey) {
+    x = journey.door[1];
+    z = journey.door[2];
+  } else if (interior && S.host === "shellwood" && S.cwd.startsWith("/var/")) {
+    const court = cityInfo.has("/var") && places.find(([v]) => v === "/var");
+    if (court) {
+      x = court[1];
+      z = court[2];
+    }
+  }
   navigateTo(x, z, jump);
   placeNeighbors();
-  if (interior) syncInterior();
+  if (interior) {
+    if (journey) showWaypoint();
+    else syncInterior();
+  }
   S.buddy = companion?.kind || 0;
   S.petStyles = petStyles;
   pet.visible = S.ch >= 2;
@@ -6078,7 +6230,9 @@ async function run(line, grade = true) {
         practice = false;
       }
     } else {
-      await execute(line);
+      let dest;
+      await execute(line, (path) => (dest = path));
+      if (dest && dest === S.cwd && S.ch === chapter) routeCommand(dest, line);
       if (!edit && prior === S.step && chapter === S.ch) {
         if (
           JSON.stringify(before[before.host]) !== JSON.stringify(S[before.host])
@@ -6635,19 +6789,22 @@ roomStyle.textContent = `
 #terminal{background:rgba(25,24,45,.83);text-shadow:0 1px 2px #13112b}
 #terminal>.row:first-child{flex-wrap:wrap;gap:5px}
 #terminal button{text-shadow:none}
+body.indoors:not(.roomQuest) #quest{display:none!important} body.indoors.roomQuest #hud>#quest{display:block!important;z-index:2}
+ body.onTrip #roomUI button{pointer-events:none}
+body.onTrip #roomUI #roomTop button,body.onTrip #roomPad{display:none}
 #roomUI{position:fixed;inset:0;pointer-events:none;text-align:center;color:#fff9e0}
 #roomUI button{pointer-events:auto;margin:3px;padding:7px 12px;font-size:14px}
 #roomTop{position:absolute;top:2%;left:4%;width:92%;text-align:center}
 #roomTop strong{display:block;font:900 18px N,sans-serif;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 #roomUI .object{position:absolute;width:min(27vw,206px);margin:0;transform:translate(-50%,0)!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:2px solid #473848;box-shadow:0 3px #473848}
 #roomUI button:focus-visible{outline:4px solid #ffcb58}
-body.indoors #pins,body.indoors #hud>:not(#terminal):not(#notice),body.indoors #breadcrumb,body.indoors #terminal button[onclick="walkMode()"]{display:none!important}
+body.indoors #pins,body.indoors #hud>:not(#terminal):not(#notice):not(#quest),body.indoors #breadcrumb,body.indoors #terminal button[onclick="walkMode()"]{display:none!important}
 body.indoors #terminal{width:min(96%,720px);left:50%;transform:translateX(-50%);bottom:6px;padding:8px 12px}
 body.indoors #log{height:min(8vh,70px)}
 @media(max-height:520px){body.indoors #log,body.indoors #terminal>.row:first-child{display:none}#roomUI button{padding:5px 8px;font-size:12px}}
 #roomUI .object{transform:translate(-50%,-80%)!important;width:min(26vw,18vh);font-size:clamp(11px,1.8vh,15px);padding:5px 3px}
 #roomUI .object.near{background:#ffcf62;outline:3px solid #fff5ca;box-shadow:0 0 22px #ffd258}
-#roomHint{font-size:clamp(12px,2vh,16px);margin:3px auto;max-width:96%;text-shadow:0 1px 3px #111}
+#roomHint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(12px,2vh,16px);margin:3px auto;max-width:96%;text-shadow:0 1px 3px #111}
 #roomTop{z-index:1;top:1%}
 #roomTop button{padding:5px 10px;max-width:33vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #roomTrace{position:absolute;bottom:calc(175px + var(--barHeight,32px));left:50%;transform:translateX(-50%);font:700 14px monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:#a6ffd8;background:#1c2039eb;border-radius:10px;padding:5px 12px;width:max-content;max-width:90vw}
@@ -6738,6 +6895,7 @@ function showRecord(title, text) {
   $("recordBack").onclick = () => $("modal").close();
 }
 function approach(v) {
+  stopJourney();
   if (S.host === "shellwood") {
     const door = [...places, ...extraDoors].find(([path]) => path === v);
     if (
@@ -6765,12 +6923,16 @@ function knockNearest() {
   const p = player.position,
     near = [...places, ...extraDoors]
       .map((d) => [d, Math.hypot(p.x - d[1], p.z - d[2])])
-      .sort((a, b) => a[1] - b[1]);
+      .sort(
+        (a, b) =>
+          a[1] - b[1] || Number(b[0][0] === S.cwd) - Number(a[0][0] === S.cwd),
+      );
   if (!near.length || near[0][1] > 3.25) return false;
   knock(near[0][0]);
   return true;
 }
 function knock([v, x, z, title]) {
+  stopJourney();
   walking = false;
   keysDown = {};
   if ($("directions")) $("directions").hidden = true;
@@ -6781,7 +6943,9 @@ function knock([v, x, z, title]) {
     reason = e.message;
   }
   const note =
-    cityInfo.get(v)?.info ||
+    (isGarden(v)
+      ? "Follow the garden path outside to the flower beds and your sheds."
+      : cityInfo.get(v)?.info) ||
     "Each room is a directory. Inspect the objects inside to explore its contents.";
   modal(
     '<small id="doorTitle"></small><h2 id="doorPath"></h2><p id="doorInfo"></p><button id="doorEnter" class="gold">Enter</button><button id="doorBack">Stay outside</button>',
@@ -6792,6 +6956,7 @@ function knock([v, x, z, title]) {
   const enter = $("doorEnter");
   enter.hidden = !!reason;
   if (v === "/proc") enter.textContent = "Read the billboard";
+  if (isGarden(v)) enter.textContent = "Go outside";
   enter.onclick = () => {
     $("modal").close();
     openObject(v);
@@ -6822,7 +6987,144 @@ function roomWalk() {
   walking = true;
   document.activeElement?.blur();
 }
+// A cd commits once, in the shell. These waypoints affect only what the
+// camera shows, never the working directory, OLDPWD, grading or saved state.
+let journey = null;
+const courtDoor = group(scene, -15.65, 0, -31.02);
+box(courtDoor, jade, 0.65, 1.06, 0, 1.29, 2.11, 0.14);
+box(courtDoor, gold, 1.09, 0.94, 0.095, 0.12, 0.36, 0.1);
+function stopJourney() {
+  if (!journey) return;
+  journey = null;
+  courtDoor.rotation.y = 0;
+  body.position.set(0, 0, 0);
+  body.scale.setScalar(1);
+  document.body.classList.remove("onTrip");
+  if (interior) {
+    interior.goal = null;
+    interior.pending = null;
+  }
+}
+function routeCommand(dest, line) {
+  stopJourney();
+  if (S.host !== "shellwood" || (typeof fight !== "undefined" && fight)) return;
+  // Gates, paths and gardens are open-air destinations.
+  const doors = [...places, ...extraDoors].filter(
+    ([v]) =>
+      (v === dest || dest.startsWith(v + "/")) &&
+      ((v.startsWith("/home/") && !v.slice(6).includes("/")) ||
+        [
+          "/var",
+          "/root",
+          "/lib",
+          "/etc",
+          "/usr",
+          "/bin",
+          "/sbin",
+          "/media",
+          "/srv",
+          "/proc",
+        ].includes(v)),
+  );
+  const door = doors.sort((a, b) => a[0].length - b[0].length)[0];
+  if (!door || isGarden(dest) || dest.startsWith(home(S.name) + "/garden/")) {
+    if (interior) leaveInterior();
+    return;
+  }
+  const root = door[0];
+  const inside =
+    interior &&
+    (interior.location === root || interior.location.startsWith(root + "/"));
+  if (interior && !inside) leaveInterior();
+  // Walk up to the common ancestor before opening the next child.
+  let here = inside ? interior.location : root;
+  const path = [here];
+  while (here !== dest && !dest.startsWith(here + "/")) {
+    here = parent(here);
+    path.push(here);
+  }
+  if (here !== dest)
+    for (const segment of dest.slice(here.length + 1).split("/")) {
+      here += "/" + segment;
+      path.push(here);
+    }
+  try {
+    for (const v of path) doorAccess(v, true);
+  } catch {
+    return;
+  } // A searchable path need not permit a directory listing.
+  journey = { path, door, line, dest, elapsed: 0, host: S.host, ch: S.ch };
+  document.body.classList.add("onTrip");
+}
+function showWaypoint() {
+  const trip = journey;
+  const location = trip.path[0],
+    next = trip.path[1];
+  const start = interior?.location === location ? interior.pos : null;
+  interior = {
+    location,
+    page: 0,
+    pos: start,
+    host: S.host,
+    ch: S.ch,
+    trace: "$ " + trip.line,
+  };
+  walking = false;
+  keysDown = {};
+  document.body.classList.add("indoors");
+  roomUI.hidden = false;
+  petTag.hidden = true;
+  knockButton.textContent = "Outside";
+  if (!next) stopJourney();
+  syncInterior();
+}
+function setWaypointGoal() {
+  const r = interior,
+    next = journey.path[1];
+  if (!next) return;
+  if (next === parent(r.location)) {
+    r.goal = { x: 0, up: true, destination: next };
+  } else {
+    r.goal = r.targets.find((t) => t.destination === next);
+    if (!r.goal) {
+      stopJourney();
+      syncInterior();
+    }
+  }
+}
+function nextWaypoint() {
+  journey.path.shift();
+  showWaypoint();
+}
+function outsideStep(dt, manual) {
+  const step = travel(dt, manual);
+  // Walk up the courthouse steps in local space, leaving the collision point outdoors.
+  if (journey?.door[0] === "/var" && journey.elapsed > 0.23 && !$("modal").open)
+    step.z = -3 * dt;
+  return step;
+}
+function arriveAtBuilding(dt) {
+  if (!journey || route.length || $("modal").open) return;
+  const courthouse = journey.door[0] === "/var";
+  journey.elapsed += dt;
+  const u = Math.min(1, journey.elapsed / (courthouse ? 0.93 : 0.44));
+  angle = Math.PI;
+  if (courthouse) {
+    courtDoor.rotation.y = -1.54 * Math.min(1, u * 2.5);
+    const stride = Math.min(1, Math.max(0, (u - 0.25) / 0.75));
+    body.position.z = -2.03 * stride;
+    body.position.y = 0.32 * stride;
+    body.scale.setScalar(1 - 0.58 * stride);
+  }
+  if (u >= 1) {
+    courtDoor.rotation.y = 0;
+    body.position.set(0, 0, 0);
+    body.scale.setScalar(1);
+    showWaypoint();
+  }
+}
 function openObject(v) {
+  stopJourney();
   const from = S.cwd,
     entry = !interior;
   const operand = entry
@@ -6870,6 +7172,12 @@ function openObject(v) {
       S.prev = from;
       S.cwd = v;
     }
+    if (isGarden(v)) {
+      if (interior) leaveInterior();
+      refresh();
+      roomTrace([from === v ? "pwd" : "cd " + ref], from === v ? v : "");
+      return;
+    }
     const names = Object.keys(host().fs)
       .filter((k) => k !== "/" && parent(k) === resolved)
       .map(base)
@@ -6898,6 +7206,7 @@ function openObject(v) {
   }
 }
 function leaveInterior() {
+  stopJourney();
   if (interior) {
     player.add(body);
     body.position.set(0, 0, 0);
@@ -6907,16 +7216,21 @@ function leaveInterior() {
   interior = null;
   roomUI.hidden = true;
   roomUI.replaceChildren();
-  document.body.classList.remove("indoors");
+  document.body.classList.remove("indoors", "roomQuest");
   knockButton.textContent = "Knock";
   displayPetStyle();
   if (!$("modal").open) $("cmd").focus();
 }
 function syncInterior() {
+  if (isGarden(S.cwd)) {
+    leaveInterior();
+    return;
+  }
+  const locationPath = journey ? journey.path[0] : S.cwd;
   if (
     interior.host !== S.host ||
     interior.ch !== S.ch ||
-    S.cwd === "/" ||
+    locationPath === "/" ||
     (typeof fight !== "undefined" && fight)
   ) {
     leaveInterior();
@@ -6924,13 +7238,13 @@ function syncInterior() {
   }
   let dir;
   try {
-    [dir] = doorAccess(S.cwd, true);
+    [dir] = doorAccess(locationPath, true);
   } catch {
     leaveInterior();
     return;
   }
-  if (interior.location !== S.cwd) {
-    interior.location = S.cwd;
+  if (interior.location !== locationPath) {
+    interior.location = locationPath;
     interior.page = 0;
     interior.pos = null;
     interior.trace = "";
@@ -6944,13 +7258,19 @@ function syncInterior() {
         a.localeCompare(b),
     );
   const pages = Math.max(1, Math.ceil(items.length / 3));
+  if (journey?.path[1]) {
+    const index = items.findIndex(
+      (item) => base(item) === base(journey.path[1]),
+    );
+    if (index >= 0) interior.page = Math.floor(index / 3);
+  }
   interior.page = Math.min(interior.page, pages - 1);
-  const depth = S.cwd.split("/").length - 1;
+  const depth = locationPath.split("/").length - 1;
   roomUI.innerHTML = '<div id="roomTop"><strong></strong></div>';
   const top = $("roomTop");
   top.firstChild.textContent =
-    (cityInfo.get(S.cwd)?.title || "Inside") + "  ·  " + S.cwd;
-  top.firstChild.title = S.cwd;
+    (cityInfo.get(locationPath)?.title || "Inside") + "  ·  " + locationPath;
+  top.firstChild.title = locationPath;
   function control(label, fn) {
     const b = document.createElement("button");
     b.textContent = label;
@@ -6958,7 +7278,7 @@ function syncInterior() {
     top.append(b);
     return b;
   }
-  control("↑ cd ..", () => openObject(parent(S.cwd)));
+  control("↑ cd ..", () => openObject(parent(locationPath)));
   if (pages > 1) {
     control("‹", () => {
       interior.page = (interior.page + pages - 1) % pages;
@@ -6987,6 +7307,7 @@ function syncInterior() {
       );
     });
   control("Outside", leaveInterior);
+  control("Quest", () => document.body.classList.toggle("roomQuest"));
   furnishings.clear();
   const trim = [0x256e71, 0x526098, 0x815179][depth % 3];
   for (let i = -7; i <= 7; i++)
@@ -7048,7 +7369,42 @@ function syncInterior() {
     const f = fs[item],
       directory = f.text === null;
     let kind, pose;
-    if (directory && depth === 1) {
+    if (isGarden(locationPath + "/" + base(item))) {
+      kind = "Garden gate";
+      box(obj, 0x9cdcec, 0, 1.64, 0, 2.93, 3.32, 0.14);
+      box(obj, 0x77c955, 0, 0.81, 0.1, 2.93, 1.62, 0.14);
+      const gate = group(obj, -1.36, 0, 0.32);
+      for (let j = 0; j < 7; j++)
+        box(gate, 0xe6b36f, 0.19 + 0.39 * j, 0.9, 0, 0.32, 1.76, 0.15);
+      box(gate, wood, 1.36, 0.83, 0.1, 2.68, 0.16, 0.11).rotation.z = 0.43;
+      ball(gate, gold, 2.52, 1.34, 0.15, 0.105);
+      for (const sign of [-1, 1]) {
+        box(obj, wood, sign * 1.47, 1.73, 0.26, 0.24, 3.46, 0.33);
+        for (let j = 0; j < 7; j++)
+          ball(
+            obj,
+            j % 3 === 1 ? 0xff99aa : 0x57a147,
+            sign * 1.47,
+            0.5 + j * 0.48,
+            0.46,
+            0.23,
+            0.28,
+            0.2,
+          );
+      }
+      for (let j = 0; j < 9; j++)
+        ball(
+          obj,
+          j % 3 === 1 ? 0xffbece : 0x34855c,
+          -1.26 + j * 0.31,
+          3.42,
+          0.25,
+          0.25,
+          0.22,
+          0.23,
+        );
+      pose = (u) => (gate.rotation.y = -1.42 * u);
+    } else if (directory && depth === 1) {
       kind = "Door";
       box(obj, wood, 0, 1.72, 0, 2.75, 3.44, 0.5);
       box(obj, ivory, 0, 1.63, 0.26, 2.39, 3.26, 0.15);
@@ -7142,7 +7498,7 @@ function syncInterior() {
     btn.className = "object";
     btn.textContent = kind + " · " + base(item);
     btn.title = item;
-    const destination = S.cwd + "/" + base(item);
+    const destination = locationPath + "/" + base(item);
     const surface = document.createElement("button");
     surface.tabIndex = -1;
     surface.setAttribute("aria-hidden", "true");
@@ -7160,6 +7516,7 @@ function syncInterior() {
     interior.targets.push(target);
   });
   installPad();
+  if (journey) setWaypointGoal();
 }
 const indoorKeys = [
   "w",
@@ -7247,6 +7604,7 @@ function interactInside() {
   interior.pending = obj;
 }
 $("cmd").addEventListener("focus", () => {
+  if (journey) return;
   if (interior) {
     walking = false;
     keysDown = {};
@@ -7264,6 +7622,10 @@ window.addEventListener("keydown", (e) => {
     document.activeElement === $("cmd")
   )
     return;
+  if (journey) {
+    if (e.key === "Escape") leaveInterior();
+    return;
+  }
   const key = e.key.toLowerCase();
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (key === "enter" && e.target?.closest?.("button")) return;
@@ -7298,9 +7660,9 @@ function moveInside(dt, t) {
   let dz = held("s", "arrowdown") - held("w", "arrowup");
   if (r.goal) {
     dx = r.goal.x - p.x;
-    dz = 0.52 - p.z;
+    dz = (r.goal.up ? 3.38 : 0.52) - p.z;
   }
-  if (!r.pending && walking) {
+  if (!r.pending && (walking || journey)) {
     const distance = Math.hypot(dx, dz);
     const step = distance
       ? Math.min(r.goal ? distance : Infinity, dt * 4.85) / distance
@@ -7309,8 +7671,16 @@ function moveInside(dt, t) {
     // Keep a clear aisle in front of the opening doors and extended drawers.
     p.z = Math.max(0.23, Math.min(3.44, p.z + step * dz));
     if (r.goal && distance <= dt * 4.85 + 0.001) {
+      const reached = r.goal;
       r.goal = null;
-      interactInside();
+      if (journey) {
+        if (reached.up) {
+          nextWaypoint();
+          return;
+        }
+        angle = Math.PI;
+        r.pending = reached;
+      } else interactInside();
     }
   }
   r.avatar.position.copy(p);
@@ -7332,25 +7702,29 @@ function moveInside(dt, t) {
     obj.pose(obj.open * obj.open * (3 - 2 * obj.open));
     obj.btn.classList.toggle("near", near === obj);
   }
-  const hint = !walking
-    ? "Esc to walk  ·  Enter to run your command"
-    : r.errorUntil > last
-      ? r.error
-      : r.pending
-        ? "Opening " + base(r.pending.destination) + "…"
-        : r.goal
-          ? "Walking to " + base(r.goal.destination)
-          : near?.up
-            ? "Enter · cd .."
-            : near
-              ? "Enter · Open " + base(near.destination)
-              : "WASD or arrows to walk  ·  Enter to open  ·  T to type";
+  const hint = journey
+    ? "Walking through " + r.location + " to " + journey.dest + "…"
+    : !walking
+      ? "Esc to walk  ·  " +
+        ($("goal").textContent || "Enter to run your command")
+      : r.errorUntil > last
+        ? r.error
+        : r.pending
+          ? "Opening " + base(r.pending.destination) + "…"
+          : r.goal
+            ? "Walking to " + base(r.goal.destination)
+            : near?.up
+              ? "Enter · cd .."
+              : near
+                ? "Enter · Open " + base(near.destination)
+                : "WASD or arrows to walk  ·  Enter to open  ·  T to type";
   const el = $("roomHint");
   if (el.textContent !== hint) el.textContent = hint;
   if (r.pending?.open === 1) {
     const dest = r.pending.destination;
     r.pending = null;
-    openObject(dest);
+    if (journey) nextWaypoint();
+    else openObject(dest);
   }
 }
 function renderInterior(t, dt) {
@@ -7595,7 +7969,10 @@ function projectNeighbors() {
 function begin() {
   for (const state of [S, checkpoint, chapterStart])
     if (state)
-      for (const h of [state.shellwood, state.pine]) installDistrict(h.fs);
+      for (const h of [state.shellwood, state.pine]) {
+        installDistrict(h.fs);
+        mergeWarehouses(h.fs);
+      }
   active = true;
   guise = S.name;
   petStyles = S.petStyles || {};
@@ -7671,7 +8048,12 @@ function frame(now) {
     renderInterior(t, dt);
     return;
   }
-  animateWizard(travel(dt, false), dt, t);
+  animateWizard(outsideStep(dt, false), dt, t);
+  arriveAtBuilding(dt);
+  if (interior) {
+    renderInterior(t, dt);
+    return;
+  }
   if (pet.visible) followPet(t, dt);
   aura.position.copy(player.position);
   aura.rotation.y = t * 0.56;

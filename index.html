@@ -76,14 +76,14 @@ dialog{width:min(630px,94vw);max-height:90dvh;color:inherit}dialog::backdrop{bac
 <div id="terminal" class="dark"><div class="row"><small id="shellTitle">✦ Spell terminal</small><button type="button" class="soundButton" onclick="villageSound.controls()">♫ Sound</button><button onclick="walkMode()">Walk</button><button onclick="$('terminal').classList.toggle('compact')">±</button></div><div id="breadcrumb"></div><div id="log" role="log"></div><form id="line" class="row"><span id="prompt"></span><input id="cmd" aria-label="Linux command" spellcheck="false" autocomplete="off" autocapitalize="none" placeholder="Type a command…"><button style="background:#ffd36c;color:#291d36">Cast ↵</button></form></div>
 <div id="notice" class="dark" hidden></div></div>
 <dialog class="card" id="modal"><button id="x" onclick="$('modal').close()">✕</button><div id="content"></div></dialog>
-<div id="bottomBar"><footer>© 2026 Creative idea and design by Lily Morningstar. All rights reserved. Design, code and content may not be copied or reused without the author's permission.</footer></div>
+<div id="bottomBar"><footer>© 2026 Creative idea and design by Lily Morningstar &amp; son aka Coolby. All rights reserved. Design, code and content may not be copied or reused without the author's permission.</footer></div>
 <script>
 new ResizeObserver(([entry]) => document.documentElement.style.setProperty("--barHeight", entry.target.offsetHeight + "px")).observe(document.getElementById("bottomBar"));
 </script>
 <script src="three.min.js"></script>
 <link rel="preload" href="voices/tux-preview.mp3" as="fetch" crossorigin>
 <script src="sound.js?v=cast2"></script>
-<script src="game.js?v=inside1"></script>
+<script src="game.js?v=travel1"></script>
 <script>
 try {
   if(localStorage.getItem("shellwood-v1")){
