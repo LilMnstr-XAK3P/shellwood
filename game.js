@@ -821,6 +821,201 @@ function animateTux(dx, dz, dt, t) {
         0.05 * idle * Math.sin(t * 3));
   }
 }
+// Paired wings fold about the body while each butterfly follows a looping path.
+const butterflies = [
+  [-15, 6],
+  [-10, 3],
+  [-16, 9],
+  [-5, 6],
+  [2, 4],
+  [10, 6],
+  [16, 3],
+  [11, 10],
+  [-3, -6],
+  [4, -8],
+  [-11, -10],
+  [12, -8],
+  [-4, -14],
+  [5, -15],
+  [-10, 18],
+  [10, 19],
+].map(([x, z], i) => {
+  const insect = group(scene),
+    wings = [];
+  const color = [0xff9926, 0x44dbff, 0xff6ca5, 0xb194ff][i % 4];
+  ball(insect, ink, 0, 0, 0, 0.047, 0.055, 0.23);
+  for (const side of [-1, 1]) {
+    const wing = group(insect);
+    wings.push(wing);
+    ball(wing, ink, side * 0.256, 0, 0.105, 0.253, 0.046, 0.21).rotation.y =
+      -side * 0.53;
+    ball(
+      wing,
+      color,
+      side * 0.244,
+      0.013,
+      0.098,
+      0.21,
+      0.049,
+      0.17,
+    ).rotation.y = -side * 0.53;
+    ball(wing, color, side * 0.185, 0, -0.151, 0.17, 0.04, 0.15);
+    ball(wing, cream, side * 0.35, 0.054, 0.15, 0.052, 0.016, 0.048);
+  }
+  insect.traverse((o) => (o.castShadow = false));
+  return { insect, wings, x, z };
+});
+
+const flock = [
+  [
+    "Crumb",
+    "crumb",
+    -16.2,
+    4.7,
+    0x8c9abf,
+    0x29b2a3,
+    [
+      "Coo! Have you seen my breadcrumbs? Try <code>ls -a</code>. Even hidden crumbs show up!",
+      "I hid a seed in a file called <code>.snack</code>. A dot at the start of a name makes it hidden!",
+    ],
+  ],
+  [
+    "Pearl",
+    "pearl",
+    3.1,
+    -7.4,
+    0xfff2db,
+    0xc56a9e,
+    [
+      "Lost, darling? Type <code>pwd</code>. It prints the path to the directory you’re in.",
+      "Home is just two letters away. Type <code>cd</code> on its own, and you’re back in your nest!",
+    ],
+  ],
+  [
+    "Postmaster Plum",
+    "post",
+    10.1,
+    5.6,
+    0x8b81ad,
+    0x498bb5,
+    [
+      "Special delivery! A single dot <code>.</code> means right here. Two dots <code>..</code> mean the parent directory.",
+      "Wrong address? Type <code>cd -</code> with a space before the dash. That takes you back to your previous directory.",
+    ],
+  ],
+].map(([name, id, x, z, color, collar, lines], i) => {
+  const bird = group(scene, x, 0, z),
+    chest = group(bird, 0, 0.52, 0),
+    head = group(chest, 0, 0.44, 0.21);
+  ball(chest, color, 0, 0, 0, 0.46, 0.43, 0.57);
+  ball(chest, collar, 0, 0.29, 0.17, 0.34, 0.24, 0.35);
+  ball(chest, 0x535475, 0, 0.09, -0.56, 0.27, 0.09, 0.4).rotation.x = 0.28;
+  ball(head, color, 0, 0, 0, 0.36, 0.35, 0.34);
+  ball(head, 0xffad43, 0, -0.055, 0.33, 0.115, 0.088, 0.17);
+  const feet = [];
+  for (const side of [-1, 1]) {
+    feet.push(
+      ball(bird, 0xe77757, side * 0.17, 0.09, 0.08, 0.103, 0.078, 0.18),
+    );
+    ball(
+      chest,
+      0x646887,
+      side * 0.37,
+      0.015,
+      -0.08,
+      0.14,
+      0.27,
+      0.45,
+    ).rotation.x = 0.25;
+    ball(head, ink, side * 0.174, 0.032, 0.295, 0.052, 0.065, 0.042);
+    ball(head, 0xffffff, side * 0.174, 0.057, 0.33, 0.017);
+  }
+  const button = document.createElement("button");
+  button.title = "Talk to " + name + " the pigeon";
+  button.setAttribute("aria-label", button.title);
+  button.style.cssText =
+    "position:absolute;pointer-events:auto;transform:translate(-50%,-100%);background:transparent;padding:0;width:50px;height:var(--bird-height,80px);display:flex;justify-content:center;align-items:flex-start";
+  button.innerHTML =
+    '<span style="background:#fff8df;color:#423454;border:2px solid #504661;border-radius:14px 14px 14px 3px;box-shadow:0 2px 0 #35284b30;padding:0 7px;line-height:19px;letter-spacing:1px">•••</span>';
+  button.onclick = () => chatPigeon(i);
+  return {
+    name,
+    id,
+    x,
+    z,
+    lines,
+    bird,
+    chest,
+    head,
+    feet,
+    button,
+    next: 0,
+    point: new T.Vector3(),
+  };
+});
+
+function chatPigeon(index) {
+  const bird = flock[index],
+    line = bird.next;
+  bird.next = (line + 1) % bird.lines.length;
+  const replay = () => villageSound.speak(bird.id + "-" + (line + 1));
+  modal(
+    "<small>Shellwood pigeon post</small><h2>" +
+      bird.name +
+      "</h2><p>" +
+      bird.lines[line] +
+      '</p><button id="birdReplay">Replay voice</button><button id="birdTip">Another tip</button><button id="birdNext">Meet ' +
+      flock[(index + 1) % flock.length].name +
+      '</button><button class="gold" id="birdClose">Back to the village</button>',
+  );
+  $("birdReplay").onclick = replay;
+  $("birdTip").onclick = () => chatPigeon(index);
+  $("birdNext").onclick = () => chatPigeon((index + 1) % flock.length);
+  $("birdClose").onclick = () => $("modal").close();
+  replay();
+}
+
+function wildlife(t) {
+  butterflies.forEach(({ insect, wings, x, z }, i) => {
+    const a = t * (0.55 + 0.06 * (i % 4)) + i * 2.3;
+    insect.position.set(
+      x + 1.55 * Math.sin(a),
+      1.42 + 0.57 * Math.sin(3 * a) + 0.08 * Math.sin(14 * a),
+      z + 0.82 * Math.sin(2 * a),
+    );
+    insect.rotation.y = Math.atan2(1.55 * Math.cos(a), 1.64 * Math.cos(2 * a));
+    insect.rotation.x = 0.25 * Math.sin(3 * a);
+    wings[0].rotation.z = -(wings[1].rotation.z =
+      0.47 + 0.69 * Math.sin(t * (20 + (i % 5)) + i));
+  });
+  flock.forEach(({ bird, chest, head, feet, button, point, x, z }, i) => {
+    const a = t * 0.86 + i * 2,
+      hop = Math.max(0, Math.sin(a * 2)) ** 12;
+    bird.position.set(
+      x + 0.36 * Math.sin(a),
+      0.21 * hop,
+      z + 0.12 * Math.cos(a),
+    );
+    bird.rotation.y = 0.63 * Math.cos(a);
+    chest.position.y = 0.52 + 0.025 * Math.sin(a * 6);
+    head.rotation.x = 0.73 * Math.max(0, Math.cos(a * 2)) ** 12;
+    head.rotation.z = 0.17 * Math.sin(a * 3);
+    head.position.z = 0.21 + 0.075 * Math.sin(a * 6);
+    feet[0].position.z = 0.08 + 0.095 * Math.cos(a * 6);
+    feet[1].position.z = 0.16 - feet[0].position.z;
+    const show = active && !(typeof fight !== "undefined" && fight);
+    if (button.hidden === show) button.hidden = !show;
+    if (!show) return;
+    point.set(x, 0, z).project(cam);
+    button.style.left = (1 + point.x) * 50 + "%";
+    button.style.top = (1 - point.y) * 50 + "%";
+    button.style.setProperty(
+      "--bird-height",
+      Math.max(58, (innerHeight * 1.44) / view + 27) + "px",
+    );
+  });
+}
+
 const boss = group(scene),
   aura = group(scene);
 wizard(boss, [0xbe7752, 0x231935, 0xb72d49]);
@@ -4937,7 +5132,7 @@ function refresh(jump = false) {
     places = [[home(), 14, -11, "Pine village"]];
   }
   buildings.length = permanentCount;
-  $("pins").replaceChildren();
+  $("pins").replaceChildren(...flock.map((b) => b.button));
   markers = places.map(([v, x, z, n]) => {
     let el = document.createElement("button");
     el.className = "pin";
@@ -5406,6 +5601,7 @@ function frame(now) {
     el.style.left = (a.x + 1) * 50 + "%";
     el.style.top = (1 - a.y) * 50 + "%";
   }
+  wildlife(t);
   renderer.render(scene, cam);
 }
 requestAnimationFrame(frame);
@@ -5497,4 +5693,8 @@ function talk() {
       '</p><button id="again">Replay voice</button><button class="gold" onclick="$(\'modal\').close()">Back to the village</button>',
   );
   $("again").onclick = () => villageSound.speak(clip);
+  const post = document.createElement("button");
+  post.textContent = "Talk to the pigeons";
+  post.onclick = () => chatPigeon(0);
+  $("content").append(post);
 }
