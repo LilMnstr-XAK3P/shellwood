@@ -513,16 +513,39 @@ let palettes = {
   player = group(scene, 0, 0, 5),
   body = group(player),
   pet = group(scene),
-  feet = [],
+  rig,
   angle = 0;
-function wizard(p, colors) {
-  let [skin, hair, c] = colors;
-  p.clear();
-  for (let s of [-1, 1]) {
-    let f = ball(p, 0x532e3a, s * 0.27, 0.21, 0.08, 0.25, 0.22, 0.36);
-    if (p === body) feet.push(f);
-    ball(p, c, s * 0.52, 0.97, 0, 0.23, 0.43, 0.23).rotation.z = s * 0.44;
-    ball(p, skin, s * 0.77, 0.8, 0.09, 0.19);
+const gait = { phase: 0, weight: 0, run: 0 };
+function wizard(root, colors) {
+  const [skin, hair, c] = colors;
+  root.clear();
+  const p = group(root),
+    limbs = [];
+  let staff;
+  for (const side of [-1, 1]) {
+    const foot = ball(
+      root,
+      0x532e3a,
+      side * 0.27,
+      0.22,
+      0.08,
+      0.25,
+      0.22,
+      0.36,
+    );
+    const leg = cyl(root, ink, side * 0.27, 0.45, 0, 0.145, 0.45);
+    const arm = group(p, side * 0.42, 1.32, 0);
+    ball(arm, c, side * 0.12, -0.32, 0, 0.23, 0.43, 0.23).rotation.z =
+      side * 0.44;
+    const hand = group(arm, side * 0.35, -0.55, 0.1);
+    ball(hand, skin, 0, 0, 0, 0.19);
+    if (side === 1) {
+      staff = group(hand, 0.14, 0, 0.06);
+      cyl(staff, wood, 0, 0.2, 0, 0.062, 1.78);
+      star(staff, 0, 1.19, 0, 0.357);
+      star(staff, 0.22, 1.48, 0.04, 0.11);
+    }
+    limbs.push({ side, foot, leg, arm });
   }
   cyl(p, c, 0, 0.94, 0, 0.68, 1.16, 0.36, 16);
   cyl(p, gold, 0, 0.43, 0, 0.685, 0.105, 0.65, 16);
@@ -549,12 +572,64 @@ function wizard(p, colors) {
   cyl(hat, c, 0.155, 1.14, 0, 0.44, 0.68, 0.14).rotation.z = -0.51;
   cyl(hat, c, 0.53, 1.397, 0, 0.18, 0.56, 0).rotation.z = -1.61;
   star(hat, 0.808, 1.27, 0, 0.19);
-  cyl(p, wood, 1.015, 1, 0.25, 0.062, 1.78);
-  star(p, 1.015, 1.99, 0.25, 0.357);
-  star(p, 1.235, 2.28, 0.29, 0.11);
+  if (root === body) rig = { torso: p, hat, staff, limbs };
+}
+
+function animateWizard(delta, dt, t) {
+  const distance = delta.length(),
+    moving = distance > 0.0001;
+  if (active && moving) angle = Math.atan2(delta.x, delta.z);
+  const turn = angle - body.rotation.y;
+  body.rotation.y +=
+    Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-16 * dt));
+
+  // Use actual ground travel after collision resolution. Limit cadence on fast map trips.
+  if (moving && dt > 0) {
+    const sprint = Math.min(1, Math.max(0, (distance / dt - 7) / 6));
+    gait.run += (sprint - gait.run) * (1 - Math.exp(-14 * dt));
+    gait.phase =
+      (gait.phase + Math.min(distance / (3.2 + gait.run), dt * 2.85)) % 1;
+  }
+  gait.weight = moving
+    ? Math.min(1, gait.weight + dt * 10)
+    : Math.max(0, gait.weight - dt * 6);
+  const { weight, run, phase } = gait;
+  const stride = weight * weight * (3 - 2 * weight);
+  const wave = phase * 2 * pi,
+    sway = Math.sin(wave) * stride;
+  const bounce = (1 - Math.cos(2 * wave)) * 0.5 * stride;
+  const { torso, hat, staff, limbs } = rig;
+  const rise =
+    bounce * (0.095 + 0.085 * run) + (1 - stride) * 0.021 * Math.sin(t * 2.8);
+  torso.position.set(-0.054 * sway, rise, 0);
+  torso.rotation.set(
+    (0.045 + 0.09 * run) * stride,
+    0.095 * Math.cos(wave) * stride,
+    0.03 * sway,
+  );
+  hat.rotation.z = -0.095 + 0.05 * Math.sin(wave - 0.6) * stride;
+  hat.rotation.x = -0.042 * Math.sin(2 * wave - 0.4) * stride;
+
+  for (const { side, foot, leg, arm } of limbs) {
+    // The stance foot travels backward relative to the hips. The returning toe clears the ground.
+    const u = (phase + (side > 0 ? 0.5 : 0)) % 1;
+    const stance = 0.36 - 0.06 * run;
+    const swing = Math.max(0, (u - stance) / (1 - stance));
+    const reach = u < stance ? 1 - (2 * u) / stance : -Math.cos(pi * swing);
+    const lift = Math.sin(pi * swing) ** 2 * stride;
+    const z = reach * (0.56 + 0.13 * run) * stride;
+    const y = 0.22 + lift * (0.28 + run * 0.12);
+    foot.position.set(side * 0.27, y, z + 0.08);
+    foot.rotation.x = lift * (0.22 - 0.5 * reach);
+    const height = 0.68 + rise - y;
+    leg.position.set(side * 0.27, y + height / 2, z / 2);
+    leg.scale.y = Math.hypot(height, z);
+    leg.rotation.x = -Math.atan2(z, height);
+    arm.rotation.x = Math.cos(wave) * -side * (0.61 + 0.24 * run) * stride;
+    if (side === 1) staff.rotation.x = -0.84 * arm.rotation.x;
+  }
 }
 function dress() {
-  feet = [];
   wizard(
     body,
     Object.keys(look).map((k) => palettes[k][look[k]]),
@@ -4827,7 +4902,6 @@ function refresh(jump = false) {
   aura.visible = level() >= 6;
   if (guise !== S.user) {
     guise = S.user;
-    feet = [];
     if (S.user === S.name) dress();
     else
       wizard(
@@ -5143,19 +5217,7 @@ function frame(now) {
   let t = now / 1000,
     ratio = innerWidth / innerHeight;
   raceFrame(now);
-  const delta = travel(dt, false),
-    dist = delta.length() > 0.0001 ? 1 : 0;
-  if (active) angle = dist ? Math.atan2(delta.x, delta.z) : 0;
-  body.rotation.y += (angle - body.rotation.y) * Math.min(1, dt * 10);
-  body.position.y =
-    0.05 +
-    Math.sin(t * 2.8) * 0.036 +
-    (dist > 0.16 ? 0.13 * Math.abs(Math.sin(t * 13)) : 0);
-  feet.forEach(
-    (f, i) =>
-      (f.position.z =
-        0.08 + (dist > 0.16 ? Math.sin(t * 13 + i * pi) * 0.23 : 0)),
-  );
+  animateWizard(travel(dt, false), dt, t);
   if (pet.visible) followPet(t, dt);
   aura.position.copy(player.position);
   aura.rotation.y = t * 0.56;
