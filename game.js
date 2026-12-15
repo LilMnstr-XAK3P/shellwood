@@ -1043,6 +1043,66 @@ const flock = [
       "Wrong address? Type <code>cd -</code> with a space before the dash. That takes you back to your previous directory.",
     ],
   ],
+  [
+    "Sprig",
+    "sprig",
+    -17.5,
+    9.7,
+    0xb8dc8f,
+    0x38877b,
+    [
+      "One nest, two rooms! <code>mkdir -p</code> can build a directory and its missing parents in one go.",
+      "Can’t remove your nest? <code>rmdir</code> only works on empty directories. Look for hidden eggs with <code>ls -a</code>!",
+    ],
+  ],
+  [
+    "Socks",
+    "socks",
+    -1.55,
+    0.3,
+    0x708297,
+    0xff8f59,
+    [
+      'Both my socks are missing! If you know a file’s name, try <code>find . -name "socks"</code> with the name in quotes.',
+      "Aha! The dot after <code>find</code> tells it to start searching right here, including the directories below.",
+    ],
+  ],
+  [
+    "Quill",
+    "quill",
+    -10.8,
+    18.7,
+    0xdaa475,
+    0x8b499e,
+    [
+      "Too many scrolls? <code>head</code> shows the first ten lines of a file. <code>tail</code> shows the last ten.",
+      "I only want the last three lines! Try <code>tail -n 3</code> followed by the file name.",
+    ],
+  ],
+  [
+    "Duchess",
+    "duchess",
+    3.5,
+    -13.5,
+    0xf6bbcc,
+    0x8148aa,
+    [
+      "Fancy feathers, but whose account are you using? Type <code>whoami</code>, all one word, to check.",
+      "The slash <code>/</code> on its own is the top of the file system. <code>/root</code> is the mayor’s home. Mind the difference!",
+    ],
+  ],
+  [
+    "Clover",
+    "clover",
+    10.4,
+    -8.6,
+    0x70c8bd,
+    0xffbf49,
+    [
+      "I keep a copy of every recipe. <code>cp</code> takes the original file first, then the destination. Pick a fresh name!",
+      "A new name for the same recipe? Use <code>mv</code> with the old name first, then a new name that isn’t taken.",
+    ],
+  ],
 ].map(([name, id, x, z, color, collar, lines], i) => {
   const bird = group(scene, x, 0, z),
     chest = group(bird, 0, 0.52, 0),
@@ -1069,6 +1129,40 @@ const flock = [
     ).rotation.x = 0.25;
     ball(head, ink, side * 0.174, 0.032, 0.295, 0.052, 0.065, 0.042);
     ball(head, 0xffffff, side * 0.174, 0.057, 0.33, 0.017);
+  }
+  if (id === "sprig") {
+    for (const side of [-1, 1])
+      ball(
+        head,
+        0x478c52,
+        side * 0.104,
+        0.408,
+        0,
+        0.078,
+        0.17,
+        0.065,
+      ).rotation.z = -side * 0.91;
+  } else if (id === "socks") {
+    for (const side of [-1, 1])
+      ball(feet[side === 1 ? 1 : 0], cream, 0, 0.62, -0.3, 1.04, 1.2, 0.72);
+  } else if (id === "quill") {
+    for (const side of [-1, 1]) {
+      const lens = new T.Mesh(
+        new T.TorusGeometry(0.114, 0.019, 6, 16),
+        mats[ink],
+      );
+      lens.position.set(side * 0.169, 0.035, 0.34);
+      head.add(lens);
+    }
+    box(head, ink, 0, 0.06, 0.343, 0.123, 0.026, 0.026);
+  } else if (id === "duchess") {
+    cyl(head, gold, 0, 0.315, 0, 0.223, 0.092, 0.25);
+    for (const side of [-1, 0, 1])
+      cyl(head, gold, side * 0.157, 0.429, 0, 0.092, side ? 0.17 : 0.26, 0, 5);
+  } else if (id === "clover") {
+    for (const side of [-1, 1])
+      ball(chest, 0xf7505d, side * 0.132, 0.217, 0.484, 0.15, 0.12, 0.072);
+    ball(chest, gold, 0, 0.217, 0.546, 0.068);
   }
   const button = document.createElement("button");
   button.title = "Talk to " + name + " the pigeon";
@@ -1112,6 +1206,21 @@ function chatPigeon(index) {
   $("birdTip").onclick = () => chatPigeon(index);
   $("birdNext").onclick = () => chatPigeon((index + 1) % flock.length);
   $("birdClose").onclick = () => $("modal").close();
+  const picker = document.createElement("select");
+  picker.setAttribute("aria-label", "Choose a pigeon");
+  picker.style.cssText =
+    "display:block;max-width:100%;margin:12px 0;padding:7px 12px;color:inherit;background:#fff8df;font:inherit;border:1px solid #baa67f;border-radius:12px";
+  flock.forEach(({ name }, i) => {
+    const option = document.createElement("option");
+    option.textContent = name;
+    option.selected = i === index;
+    picker.append(option);
+  });
+  picker.onchange = () => {
+    chatPigeon(picker.selectedIndex);
+    $("content").querySelector("select").focus();
+  };
+  $("content").querySelector("small").after(picker);
   replay();
 }
 
