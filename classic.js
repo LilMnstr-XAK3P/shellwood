@@ -157,7 +157,196 @@ function fence(x, z, count) {
       0.13,
     );
 }
+// Ground-plane footprints include space for the avatar's cloak. The scene
+// batches static meshes, so register their bounds before batching.
+const buildings = [];
+const radius = 0.78;
+function footprint(x, z, width, depth, porch = 0) {
+  buildings.push({
+    left: x - width / 2 - radius,
+    right: x + width / 2 + radius,
+    back: z - depth / 2 - radius,
+    front: z + depth / 2 + radius + porch,
+  });
+}
+let permanentCount = 0,
+  route = [];
+const ground = (x, z) => new T.Vector3(x, 0, z);
+const inTown = (p) => Math.abs(p.x) <= 23 && Math.abs(p.z) <= 24;
+const freePoint = (p) =>
+  inTown(p) &&
+  !buildings.some(
+    (b) => p.x > b.left && p.x < b.right && p.z > b.back && p.z < b.front,
+  );
+// Slab intersection tests the entire movement, even on a slow frame.
+function clearSegment(a, b) {
+  const dx = b.x - a.x,
+    dz = b.z - a.z;
+  for (const r of buildings) {
+    if (
+      Math.max(a.x, b.x) <= r.left ||
+      Math.min(a.x, b.x) >= r.right ||
+      Math.max(a.z, b.z) <= r.back ||
+      Math.min(a.z, b.z) >= r.front
+    )
+      continue;
+    const x1 = dx ? (r.left - a.x) / dx : -Infinity,
+      x2 = dx ? (r.right - a.x) / dx : Infinity;
+    const z1 = dz ? (r.back - a.z) / dz : -Infinity,
+      z2 = dz ? (r.front - a.z) / dz : Infinity;
+    if (
+      Math.max(0, Math.min(x1, x2), Math.min(z1, z2)) <
+      Math.min(1, Math.max(x1, x2), Math.max(z1, z2))
+    )
+      return false;
+  }
+  return true;
+}
+function nearestOpen(point) {
+  if (freePoint(point)) return point;
+  // A new structure can appear directly over the current position.
+  for (let ring = 1; ring < 240; ring++) {
+    for (let k = 0; k < 32; k++) {
+      const a = (k * Math.PI) / 16,
+        p = ground(
+          point.x + ring * 0.25 * Math.sin(a),
+          point.z + ring * 0.25 * Math.cos(a),
+        );
+      if (freePoint(p)) return p;
+    }
+  }
+  return ground(0, 5);
+}
+// Visibility graph with A* search. Replan only on a new destination or scene change.
+function pathAround(start, end) {
+  if (clearSegment(start, end)) return [end];
+  const pts = [start, end];
+  for (const b of buildings)
+    for (const x of [b.left - 0.045, b.right + 0.045])
+      for (const z of [b.back - 0.045, b.front + 0.045]) {
+        const p = ground(x, z);
+        if (freePoint(p)) pts.push(p);
+      }
+  const cost = pts.map(() => Infinity),
+    from = [],
+    done = new Set();
+  cost[0] = 0;
+  while (true) {
+    let current = -1,
+      score = Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      if (done.has(i) || cost[i] === Infinity) continue;
+      const f = cost[i] + pts[i].distanceTo(end);
+      if (f < score) {
+        current = i;
+        score = f;
+      }
+    }
+    if (current < 0) return [];
+    if (current === 1) {
+      const path = [];
+      for (let i = 1; i !== 0; i = from[i]) path.unshift(pts[i]);
+      return path;
+    }
+    done.add(current);
+    for (let j = 1; j < pts.length; j++) {
+      if (done.has(j)) continue;
+      const g = cost[current] + pts[current].distanceTo(pts[j]);
+      if (g < cost[j] && clearSegment(pts[current], pts[j])) {
+        cost[j] = g;
+        from[j] = current;
+      }
+    }
+  }
+}
+function navigateTo(x, z, jump) {
+  const p = player.position;
+  target.copy(nearestOpen(ground(x, z)));
+  if (jump) p.copy(target);
+  else if (!freePoint(p)) p.copy(nearestOpen(p));
+  route = pathAround(p, target.clone());
+  if (jump || !freePoint(pet.position)) pet.position.copy(p);
+}
+function slide(p, dx, dz) {
+  const dest = ground(
+    Math.max(-23, Math.min(23, p.x + dx)),
+    Math.max(-24, Math.min(24, p.z + dz)),
+  );
+  if (clearSegment(p, dest)) return dest;
+  // Resolve the two axes separately and keep tangential velocity.
+  for (const axis of ["x", "z"]) {
+    const trial = p.clone();
+    trial[axis] = dest[axis];
+    if (clearSegment(p, trial)) {
+      p = trial;
+      continue;
+    }
+    let lo = 0,
+      hi = 1;
+    for (let i = 0; i < 12; i++) {
+      const t = (lo + hi) / 2;
+      trial[axis] = p[axis] + t * (dest[axis] - p[axis]);
+      if (clearSegment(p, trial)) lo = t;
+      else hi = t;
+    }
+    trial[axis] = p[axis] + lo * (dest[axis] - p[axis]);
+    p = trial;
+  }
+  // Don't cut diagonally across the corner between two rendered positions.
+  return p;
+}
+function travel(dt, manual) {
+  const p = player.position,
+    old = p.clone();
+  if (manual) {
+    route.length = 0;
+    const k = keysDown;
+    const dx = +(k.d || k.arrowright || 0) - (k.a || k.arrowleft || 0);
+    const dz = +(k.s || k.arrowdown || 0) - (k.w || k.arrowup || 0);
+    const step = (7 * dt) / Math.max(1, Math.hypot(dx, dz));
+    let next = slide(p, dx * step, dz * step);
+    if (!clearSegment(p, next)) next = slide(p, dx * step, 0);
+    p.copy(next);
+    target.copy(p);
+  } else if (route.length) {
+    const goal = route[0],
+      dist = p.distanceTo(goal);
+    const speed = Math.max(7, Math.min(38, p.distanceTo(target) * 5));
+    if (dist <= speed * dt) {
+      p.copy(goal);
+      route.shift();
+    } else p.lerp(goal, (speed * dt) / dist);
+  }
+  return p.clone().sub(old);
+}
+function companionOffset(dx, dz) {
+  const p = player.position;
+  for (const [x, z] of [
+    [dx, dz],
+    [dx, 0],
+    [0, Math.abs(dx)],
+    [-dx, dz],
+    [0, -Math.abs(dx)],
+    [dx * 0.45, 0],
+  ]) {
+    const q = ground(p.x + x, p.z + z);
+    if (inTown(q) && clearSegment(p, q)) return q;
+  }
+  return p.clone();
+}
+function followPet(t, dt) {
+  const p = pet.position;
+  let dest = companionOffset(-1.28, 0.6);
+  if (!clearSegment(p, dest)) {
+    if (clearSegment(p, player.position)) dest = player.position;
+    else dest = pathAround(ground(p.x, p.z), player.position)[0] || p;
+  }
+  p.lerp(dest, Math.min(1, dt * 9));
+  p.y = 0.06 + Math.abs(Math.sin(t * 4)) * 0.15;
+}
+
 function house(x, z, c) {
+  footprint(x, z, 5.2, 4.2, 0.48);
   let p = group(world, x, 0, z);
   box(p, cream, 0, 1.58, 0, 5, 3.16, 4);
   box(p, wood, 0, 0.22, 0, 5.2, 0.4, 4.2);
@@ -262,6 +451,10 @@ for (let x = -2; x <= 2; x++)
     0,
     3,
   ).rotation.z = pi;
+footprint(0, -20, 11, 5, 0.25);
+for (const x of [-5, 5]) footprint(x, -19, 3.6, 3.6);
+footprint(0, -21, 3.6, 3.6);
+permanentCount = buildings.length;
 let castle = group(world, 0, 0, -20);
 box(castle, 0xeaccae, 0, 2.45, 0, 11, 4.9, 5);
 box(castle, wood, 0, 1.4, 2.53, 2.6, 2.8, 0.18);
@@ -1971,14 +2164,24 @@ function landmarks() {
 }
 // A retry can restore clutter created in a previous task.
 function checkWorkshop() {
-  if (S.ch !== 2 || S.step !== 7 || S.user !== S.name || S.host !== "shellwood") return;
+  if (S.ch !== 2 || S.step !== 7 || S.user !== S.name || S.host !== "shellwood")
+    return;
   const shed = home() + "/garden/shed";
   if (!host().fs[shed]) {
-    suggest("Your shed is already gone. Rebuild it so you can practice removing an empty folder.", "mkdir -p " + quotePath(shed));
+    suggest(
+      "Your shed is already gone. Rebuild it so you can practice removing an empty folder.",
+      "mkdir -p " + quotePath(shed),
+    );
   } else if (host().fs[shed].text !== null) {
-    suggest("A file is using the shed’s name. Move that file to a fresh name before rebuilding the folder.", "mv " + quotePath(shed) + " " + quotePath(safeSpot(shed)));
+    suggest(
+      "A file is using the shed’s name. Move that file to a fresh name before rebuilding the folder.",
+      "mv " + quotePath(shed) + " " + quotePath(safeSpot(shed)),
+    );
   } else if (S.cwd === shed || S.cwd.startsWith(shed + "/")) {
-    suggest("You’re inside the shed. Step outside before you try to remove it.", "cd " + home());
+    suggest(
+      "You’re inside the shed. Step outside before you try to remove it.",
+      "cd " + home(),
+    );
   } else if (canPack(shed) && belongings(shed).length) blocked(shed);
 }
 function refresh(jump = false) {
@@ -2055,8 +2258,7 @@ function refresh(jump = false) {
     z = -10;
     places = [[home(), 14, -11, "Pine village"]];
   }
-  target.set(x, 0, z);
-  if (jump) player.position.copy(target);
+  buildings.length = permanentCount;
   $("pins").replaceChildren();
   markers = places.map(([v, x, z, n]) => {
     let el = document.createElement("button");
@@ -2100,6 +2302,7 @@ function refresh(jump = false) {
           1 +
           Math.floor(i / 4) * 1.5;
       if (fs[v].text === null) {
+        footprint(a, b, 1.25, 1.25, 0.05);
         box(props, wood, a, 0.66, b, 1.25, 1.3, 1.25);
         cyl(props, 0xd85847, a, 1.63, b, 1.14, 0.87, 0, 4).rotation.y = pi / 4;
         box(props, cream, a, 0.49, b + 0.645, 0.46, 0.86, 0.06);
@@ -2111,10 +2314,12 @@ function refresh(jump = false) {
   for (let v of ["/home/nova", "/home/elm"])
     if (fs[v]) {
       let a = v.endsWith("nova") ? 6 : -6;
+      footprint(a, 10, 3, 2, 0.12);
       box(props, cream, a, 1, 10, 3, 2, 2);
       cyl(props, 0x795dad, a, 2.74, 10, 2.6, 1.69, 0, 4).rotation.y = pi / 4;
       box(props, wood, a, 0.8, 11, 0.86, 1.6, 0.12);
     }
+  navigateTo(x, z, jump);
   pet.visible = S.ch >= 2;
   boss.visible = S.ch === 8;
   aura.visible = S.ch >= 5;
@@ -2387,21 +2592,9 @@ function frame(now) {
   last = now;
   let t = now / 1000,
     ratio = innerWidth / innerHeight;
-  if (walking) {
-    let k = keysDown,
-      dx = +(k.d || k.arrowright || 0) - (k.a || k.arrowleft || 0),
-      dz = +(k.s || k.arrowdown || 0) - (k.w || k.arrowup || 0);
-    target.x = Math.max(-23, Math.min(23, target.x + dx * dt * 7));
-    target.z = Math.max(-24, Math.min(24, target.z + dz * dt * 7));
-  }
-  let delta = target.clone().sub(player.position),
-    dist = delta.length();
-  if (dist > 0.015)
-    player.position.addScaledVector(
-      delta,
-      Math.min(1, dt * Math.max(5, 7 / dist)),
-    );
-  if (active) angle = dist > 0.16 ? Math.atan2(delta.x, delta.z) : 0;
+  const delta = travel(dt, walking),
+    dist = delta.length() > 0.0001 ? 1 : 0;
+  if (active) angle = dist ? Math.atan2(delta.x, delta.z) : 0;
   body.rotation.y += (angle - body.rotation.y) * Math.min(1, dt * 10);
   body.position.y =
     0.05 +
@@ -2412,16 +2605,10 @@ function frame(now) {
       (f.position.z =
         0.08 + (dist > 0.16 ? Math.sin(t * 13 + i * pi) * 0.23 : 0)),
   );
-  pet.position.lerp(
-    player.position
-      .clone()
-      .add(new T.Vector3(-1.28, 0.06 + Math.abs(Math.sin(t * 4)) * 0.15, 0.6)),
-    dt * 5,
-  );
+  if (pet.visible) followPet(t, dt);
   aura.position.copy(player.position);
   aura.rotation.y = t * 0.56;
-  boss.position.copy(player.position);
-  boss.position.x += 3.3;
+  if (boss.visible) boss.position.copy(companionOffset(3.3, 0));
   boss.position.y = 0.3 + Math.sin(t * 2) * 0.19;
   boss.rotation.y = -0.6;
   sparks.forEach((o, i) => {
