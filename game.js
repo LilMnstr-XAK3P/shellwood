@@ -430,400 +430,1705 @@ for (let i = 0; i < 55; i++) {
   star(s, 0, 0, 0, 0.07 + rand() * 0.052);
   sparks.push(s);
 }
-const chapters = [
+const chapters = [],
+  briefs = [],
+  levels = [],
+  exams = [],
+  unlocks = {},
+  roster = [
+    ["gardeners", "orchard", "nova iris fern briar moss"],
+    ["scribes", "library", "elm rowan reed page quill"],
+    ["keepers", "lanterns", "opal flint ember ash wick"],
+    ["couriers", "post", "wren lark swift kite finch"],
+  ];
+const reserved = roster
+  .flatMap((r) => [r[0], ...r[2].split(" ")])
+  .concat([
+    "wheel",
+    "lanternd",
+    "users",
+    "daemon",
+    "gardeners",
+    "root",
+    "sudo",
+    "constructor",
+  ]);
+function unit(n, title, brief, cmds = "", exam = false) {
+  if (exam) exams.push(chapters.length);
+  chapters.push([title]);
+  briefs.push(brief);
+  levels.push(n);
+  for (const cmd of cmds.split(" ").filter(Boolean)) unlocks[cmd] = n;
+}
+function task(goal, cmd, why = "", at = "~", extra = {}) {
+  chapters.at(-1).push([goal, cmd, why, at, extra]);
+}
+function quiz(question, correct, other, why) {
+  task(question, "?", why, "~", { answers: [correct, ...other] });
+}
+unit(
+  0,
+  "The first kernel",
+  "In 1991 Linus Torvalds announced a kernel he was developing as a student in Finland. A kernel manages memory, processors and devices. Programs ask it for resources.\n\nThe GNU project had already built tools for a free operating system. Distributions combine the Linux kernel with tools, libraries and applications. Shellwood models a small Linux town.\n\nOpen source licenses allow people to inspect, modify and share source code under license terms. For example, distributing a modified GPL program can require making corresponding source available. Open source software can be sold.",
+  "whoami",
+);
+quiz(
+  "Which part manages memory and devices?",
+  "The kernel",
+  ["A text editor", "A directory"],
+  "The kernel sits between applications and hardware.",
+);
+quiz(
+  "Who announced the Linux kernel in 1991?",
+  "Linus Torvalds",
+  ["Mayor Root", "The GNU project"],
+  "Many contributors have worked on Linux since the first release.",
+);
+quiz(
+  "Your school wants to share a modified open source tool. What should it check?",
+  "The license and its conditions",
+  ["Whether the tool was free of charge", "The size of the download"],
+  "Permission to share comes with license terms.",
+);
+task(
+  "Meet your new account. Type whoami in the terminal.",
+  "whoami",
+  "The shell reads a command when you press Enter. The $ marks the prompt. Leave it out when typing.",
+);
+unit(
+  1,
+  "Finding your feet",
+  "Your working directory is where a relative path starts. The single slash / is the top of the tree. Paths starting with / are absolute. A dot . means here, two dots .. mean the parent.\n\nType cd followed by a space and a path. Try cd .., cd ../.., cd ~ and cd -. The tilde expands to your home. A dash returns to your previous directory.\n\nls lists names. Add -l for details, -a for hidden entries including . and .., -A to omit those two, or -d for the directory itself. Flags combine, as in ls -ld.",
+  "pwd cd ls type file",
+);
+task(
+  "Where are you? Print your working directory.",
+  "pwd",
+  "pwd prints an absolute path. Your cottage is /home/USER.",
+);
+task(
+  "Stay right here using the single dot.",
+  "cd .",
+  "A dot names the directory you are already in.",
+);
+task(
+  "Enter the garden using its relative name.",
+  "cd garden",
+  "Start from your cottage. A space separates cd from its argument.",
+);
+task(
+  "Climb to your cottage with ..",
+  "cd ..",
+  "Each .. climbs one level.",
+  "~/garden",
+);
+task(
+  "Return to the previous directory using a dash.",
+  "cd -",
+  "cd - remembers your most recent change. It also prints the destination.",
+);
+task(
+  "Climb twice to the /home gate.",
+  "cd ../..",
+  "Chain parent steps with a slash.",
+  "~/garden",
+);
+task(
+  "Visit the village square by absolute path.",
+  "cd /",
+  "/ is the root of the tree. /root is a private home.",
+  "/home",
+);
+task(
+  "Return to your cottage with ~.",
+  "cd ~",
+  "cd with no argument also goes home.",
+  "/",
+);
+task("Use an absolute path to visit /home.", "cd /home", "Start with a slash.");
+task(
+  "Enter your own cottage with a relative path.",
+  "cd USER",
+  "Linux names are case-sensitive.",
+  "/home",
+);
+for (const [goal, cmd, why] of [
+  ["List the names in your home.", "ls", "A plain listing skips dotfiles."],
   [
-    "Finding your feet",
-    [
-      "Ask the shell which user you are.",
-      "whoami",
-      "Your account belongs to sudoers. The academy seals that power until you pass the first four levels.",
-    ],
-    [
-      "Print your working directory.",
-      "pwd",
-      "A directory is a folder. Your home is ~. The top of the entire tree is /.",
-    ],
-    [
-      "List the contents of your cottage.",
-      "ls",
-      "ls shows the names in the current directory.",
-    ],
-    [
-      "Reveal hidden entries in a long listing.",
-      "ls -la",
-      "Combine -l for details and -a for names beginning with a dot.",
-    ],
-    [
-      "Identify the kind of file welcome.txt is.",
-      "file welcome.txt",
-      "file examines the contents or kind of an object.",
-    ],
-    [
-      "Find out how the shell runs cd.",
-      "type cd",
-      "type distinguishes built-in commands from programs on disk.",
-    ],
+    "Request a long listing.",
+    "ls -l",
+    "Read the type, permissions, link count, owner, group and size.",
   ],
   [
-    "Through the gates",
-    [
-      "Walk to the town gate using an absolute path.",
-      "cd /home",
-      "Start at / for an absolute path. You can also click landmarks to explore, then cast the spell yourself.",
-    ],
-    [
-      "List the residents.",
-      "ls",
-      "Each directory here is a home. The mayor lives elsewhere.",
-    ],
-    [
-      "Enter your own cottage using a relative path.",
-      "cd USER",
-      "A relative path starts here. Return to /home first if you wandered off.",
-    ],
-    [
-      "Go into your garden using a relative path.",
-      "cd garden",
-      "No leading slash is needed.",
-    ],
-    [
-      "Climb one level to your cottage.",
-      "cd ..",
-      ".. is the parent directory. A single dot means here.",
-    ],
-    [
-      "Visit the village square, the root of the tree.",
-      "cd /",
-      "The directory /root is the mayor’s private home. It is different from /.",
-    ],
-    [
-      "List the mayor’s neighborhood from outside.",
-      "ls -l /",
-      "Look for the permission bits on root. Other residents cannot enter.",
-    ],
-    [
-      "Use the tilde shortcut to get home.",
-      "cd ~",
-      "The shell expands ~ to your home directory. Tux will join you here.",
-    ],
+    "Show hidden names, including the special entries . and ..",
+    "ls -a",
+    "A leading dot hides a name from a plain listing.",
   ],
   [
-    "Backyard workshop",
-    [
-      "Build a shed in your garden.",
-      "mkdir garden/shed",
-      "mkdir creates a directory inside an existing one.",
-    ],
-    [
-      "Create a seed list in the shed.",
-      "touch garden/shed/seeds",
-      "touch makes a missing file or updates its timestamp.",
-    ],
-    [
-      "Copy the list into your garden as spare.",
-      "cp garden/shed/seeds garden/spare",
-      "cp takes a source and a destination.",
-    ],
-    [
-      "Rename spare to bulbs.",
-      "mv garden/spare garden/bulbs",
-      "mv moves a file or changes its name.",
-    ],
-    [
-      "Remove the bulbs file.",
-      "rm garden/bulbs",
-      "rm unlinks a file. Practice only in this sandbox.",
-    ],
-    [
-      "Move seeds out of the shed into the garden.",
-      "mv garden/shed/seeds garden/seeds",
-      "The shed must be empty before you can remove it.",
-    ],
-    [
-      "Dismantle the empty shed.",
-      "rmdir garden/shed",
-      "rmdir protects nonempty directories.",
-    ],
+    "Show hidden names but omit the two special dot entries.",
+    "ls -A",
+    "Capital A means almost all.",
   ],
   [
-    "The scriptorium",
-    [
-      "Read the welcome scroll.",
-      "cat welcome.txt",
-      "cat prints file contents to standard output.",
-    ],
-    [
-      "Open the scroll in a pager.",
-      "less welcome.txt",
-      "Scroll in the viewer and press q to quit.",
-    ],
-    [
-      "Write the word mint to garden/seeds.",
-      "echo mint > garden/seeds",
-      "> creates or truncates a file and sends output there.",
-    ],
-    [
-      "Append sage on a second line.",
-      "echo sage >> garden/seeds",
-      ">> keeps existing text and adds to the end.",
-    ],
-    [
-      "Read just the first line of the list.",
-      "head -n 1 garden/seeds",
-      "head starts at the top. tail reads from the end.",
-    ],
-    [
-      "Use nano to add the word bloom to notes. Save it.",
-      "nano notes",
-      "Type bloom in the editor, then use Save.",
-    ],
-    [
-      "Use Vim to add the word moon to notes. Save and quit.",
-      "vim notes",
-      "Press i, type moon, press Escape, then type :wq and press Enter.",
-    ],
-    [
-      "Save a listing of the garden to inventory.",
-      "ls garden > inventory",
-      "Any supported command with output can redirect it.",
-    ],
+    "List garden itself, without listing its children.",
+    "ls -d garden",
+    "The d option describes the named directory.",
   ],
   [
-    "Mage trial • Levels 1–4",
-    ["Print your current directory.", "pwd"],
-    ["Enter your garden by relative path.", "cd garden"],
-    ["List all entries including hidden ones.", "ls -a"],
-    ["Make a directory named trial here.", "mkdir trial"],
-    [
-      "Create trial/rune containing only light and a newline.",
-      "echo light > trial/rune",
-    ],
-    ["Inspect the file type of the rune.", "file trial/rune"],
-    ["Copy the rune into your home as medal.", "cp trial/rune ~/medal"],
-    ["Use an absolute path to return home.", "cd /home/USER"],
-    ["Read medal in the terminal.", "cat medal"],
+    "Check permissions on the garden directory itself.",
+    "ls -ld garden",
+    "Write -ld, -dl or -l -d.",
   ],
   [
-    "Town stewardship",
-    [
-      "Inspect the protected council register.",
-      "sudo cat /etc/council",
-      "sudo runs one command as root. Only use elevated permissions when needed.",
-    ],
-    [
-      "Use nano as root to add the word open to the register.",
-      "sudo nano /etc/council",
-      "Keep the register and add the new word.",
-    ],
-    [
-      "Invite a resident named nova with a home.",
-      "sudo useradd -m nova",
-      "-m creates a new home directory.",
-    ],
-    [
-      "Create the gardeners group.",
-      "sudo groupadd gardeners",
-      "A group lets residents share permissions.",
-    ],
-    [
-      "Add nova to gardeners.",
-      "sudo usermod -aG gardeners nova",
-      "-a appends without removing existing memberships.",
-    ],
-    [
-      "Check nova’s identity and groups.",
-      "id nova",
-      "id reports user and group membership.",
-    ],
-    [
-      "Create a shared place at /srv/orchard.",
-      "sudo mkdir /srv/orchard",
-      "/srv contains data for services.",
-    ],
-    [
-      "Assign the orchard to nova and gardeners.",
-      "sudo chown nova:gardeners /srv/orchard",
-      "chown changes the owner and optionally the group.",
-    ],
-    [
-      "Give owner and group full access, others none.",
-      "sudo chmod 770 /srv/orchard",
-      "Read is 4, write is 2 and traversal is 1. Each digit adds these rights.",
-    ],
-    [
-      "Create an empty roster inside the orchard as root.",
-      "sudo touch /srv/orchard/roster",
-      "New files have their own permissions.",
-    ],
-    [
-      "Set the roster group to gardeners.",
-      "sudo chgrp gardeners /srv/orchard/roster",
-      "chgrp changes just the group.",
-    ],
-    [
-      "Give owner and group read and write on the roster, others nothing.",
-      "sudo chmod 660 /srv/orchard/roster",
-      "Regular text files generally need no execute bit.",
-    ],
-    [
-      "Inspect the lantern service.",
-      "systemctl status lantern",
-      "A service is a background program.",
-    ],
-    [
-      "Start the lantern service.",
-      "sudo systemctl start lantern",
-      "Starting affects the current session. Enabling controls startup on boot.",
-    ],
+    "Show hidden names and long details in your cottage.",
+    "ls -la",
+    "Practice combining flags in a different order.",
   ],
   [
-    "Archmage trial",
-    ["Create resident elm with a home.", "sudo useradd -m elm"],
-    ["Append elm to gardeners.", "sudo usermod -aG gardeners elm"],
-    ["Create /srv/library.", "sudo mkdir /srv/library"],
-    [
-      "Set the library owner to elm and group to gardeners.",
-      "sudo chown elm:gardeners /srv/library",
-    ],
-    [
-      "Set owner and group full permissions, others none.",
-      "sudo chmod 770 /srv/library",
-    ],
-    ["Restart the lantern service.", "sudo systemctl restart lantern"],
+    "Identify the contents of welcome.txt.",
+    "file welcome.txt",
+    "file reports a kind of object.",
   ],
   [
-    "Beyond the walls",
-    [
-      "Enter nova’s login shell.",
-      "su - nova",
-      "The simulation assumes consent and authentication. A login shell changes user and home.",
-    ],
-    [
-      "Add the word sunrise to the shared roster.",
-      "echo sunrise >> /srv/orchard/roster",
-      "Group permissions let nova write here.",
-    ],
-    [
-      "Return to your own shell.",
-      "exit",
-      "exit restores your previous session.",
-    ],
-    [
-      "Start a root login shell.",
-      "sudo -i",
-      "A root shell stays privileged until you exit.",
-    ],
-    [
-      "Verify your identity.",
-      "whoami",
-      "Check who you are before administrative changes.",
-    ],
-    [
-      "Read the mayor’s log.",
-      "tail -n 1 /root/ledger",
-      "The last line names the neighboring village.",
-    ],
-    [
-      "Enable the lantern at boot.",
-      "systemctl enable lantern",
-      "A service can be enabled but stopped, or running but disabled.",
-    ],
-    [
-      "Review the lantern journal.",
-      "journalctl -u lantern",
-      "Logs record previous service events.",
-    ],
-    ["Leave the root shell.", "exit", "Use the least privilege needed."],
-    [
-      "Inspect local network addresses.",
-      "ip addr",
-      "An interface connects the village to a network.",
-    ],
-    [
-      "Find the default route.",
-      "ip route",
-      "The gateway forwards traffic to other networks.",
-    ],
-    [
-      "Resolve pine’s hostname.",
-      "getent hosts pine",
-      "This village uses a simulated host directory.",
-    ],
-    [
-      "Send one reachability check to pine.",
-      "ping -c 1 pine",
-      "A reply shows reachability, not whether every service works.",
-    ],
-    [
-      "Compute the SHA-256 digest of medal.",
-      "sha256sum medal",
-      "A digest lets you compare data against a trusted value. It is not encryption.",
-    ],
-    [
-      "Generate a practice Ed25519 key pair.",
-      "ssh-keygen -t ed25519",
-      "These are fictional tokens. Only the public part should be shared.",
-    ],
-    [
-      "Enroll your public key at pine.",
-      "ssh-copy-id USER@pine",
-      "The neighboring village has approved your account.",
-    ],
-    [
-      "Connect to your account at pine.",
-      "ssh USER@pine",
-      "This opens a second simulated filesystem. No network request is made.",
-    ],
-    [
-      "Restart the beacon on pine with sudo.",
-      "sudo systemctl restart beacon",
-      "Check the host in the prompt before making remote changes.",
-    ],
-    [
-      "Read dispatch on pine.",
-      "cat dispatch",
-      "A remote shell runs commands on the other host.",
-    ],
-    ["Return to Shellwood.", "exit", "The local session is restored."],
+    "Ask the shell what kind of command cd is.",
+    "type cd",
+    "Built-ins like cd change the shell itself.",
+  ],
+])
+  task(goal, cmd, why);
+task(
+  "Walk to the garden with the ↓ arrow.",
+  "@~/garden",
+  "Click Walk and press ↓ or use the on-screen arrows. Watch the terminal run cd.",
+);
+task(
+  "Walk back to the cottage with ↑.",
+  "@~",
+  "Each step between landmarks changes the working directory.",
+  "~/garden",
+);
+task(
+  "Walk east to the /home gate with →.",
+  "@/home",
+  "Map pins show where the paths lead. Use an arrow for this exercise.",
+);
+task(
+  "Check the working directory after walking.",
+  "pwd",
+  "Compare the printed path with the prompt.",
+  "/home",
+);
+task("Travel home again.", "cd ~", "Tux joins you after this walk.", "/home");
+unit(
+  2,
+  "The village tree",
+  "Every location branches from /. /home holds personal cottages, /root is the mayor’s private home. /etc stores configuration, /usr supplies programs, /var holds changing data, and /srv holds service data.\n\nDevices appear in /dev. /proc and /sys give views of the running system. /run holds runtime state. /tmp is for temporary work. Use Map or the arrows to explore, then try each route in the terminal.",
+);
+let origin = "~";
+for (const [dest, label] of [
+  ["/", "square"],
+  ["/etc", "council records"],
+  ["/var", "changing town records"],
+  ["/var/log", "event logs"],
+  ["/usr/bin", "program shelves"],
+  ["/tmp", "temporary workspace"],
+  ["/srv", "shared guild data"],
+  ["/dev", "device workshop"],
+  ["/proc", "process records"],
+  ["/sys", "hardware information"],
+  ["/boot", "startup files"],
+  ["/run", "runtime state"],
+  ["/mnt", "mount point"],
+  ["/home", "residents’ gate"],
+]) {
+  task(
+    "Travel to the " + label + " at " + dest + ".",
+    "cd " + dest,
+    "Combine .. with names or start at /. Explore with ls when you arrive.",
+    origin,
+  );
+  origin = dest;
+  if (["/", "/etc", "/var/log", "/dev", "/home"].includes(dest))
+    task(
+      "Inspect " + dest + " with a long listing.",
+      "ls -l",
+      "Identify files and directories by the first column.",
+      dest,
+    );
+}
+task(
+  "Inspect /root itself without entering it.",
+  "ls -ld /root",
+  "Only the owner has permission to enter.",
+  "/home",
+);
+task(
+  "Go home to start construction.",
+  "cd ~",
+  "A bare cd also works.",
+  "/home",
+);
+unit(
+  3,
+  "Workshop and archives",
+  "Create directories with mkdir and files with touch. Use cp to copy, mv to move or rename, rm to remove files and rmdir to remove empty directories. Check the destination first.\n\nTwo hard links are two names for one inode. A symbolic link stores a path and can dangle if its target moves. tar bundles a tree. Add z for gzip compression. Inspect an archive before extracting.",
+  "mkdir touch cp mv rm rmdir ln readlink tar stat",
+);
+for (const row of [
+  [
+    "Build the shed inside garden.",
+    "mkdir garden/shed",
+    "Use -p to create missing parents.",
   ],
   [
-    "Linus • The last duel",
+    "Make a seed list in the shed.",
+    "touch garden/shed/seeds",
+    "touch creates a file if it does not exist.",
+  ],
+  [
+    "Copy seeds to garden/spare.",
+    "cp garden/shed/seeds garden/spare",
+    "Give the source first, then the destination.",
+  ],
+  [
+    "Rename spare to bulbs.",
+    "mv garden/spare garden/bulbs",
+    "Moving within one directory renames the file.",
+  ],
+  [
+    "Remove garden/bulbs.",
+    "rm garden/bulbs",
+    "Use ls before removing anything.",
+  ],
+  [
+    "Move seeds into garden.",
+    "mv garden/shed/seeds garden/",
+    "A directory destination keeps the filename.",
+  ],
+  [
+    "Remove the empty shed.",
+    "rmdir garden/shed",
+    "Check for hidden names with ls -a.",
+  ],
+  [
+    "Build market/stalls, including its parent.",
+    "mkdir -p market/stalls",
+    "Practice nested paths.",
+  ],
+  [
+    "Create both apples and pears in market/stalls.",
+    "touch market/stalls/apples market/stalls/pears",
+    "Pass several names in any order, or create them separately.",
+  ],
+  [
+    "Make a hard link to welcome.txt named charter.",
+    "ln welcome.txt charter",
+    "Both names share data and permissions.",
+  ],
+  [
+    "Show inode numbers and link counts for charter and welcome.txt.",
+    "ls -li charter welcome.txt",
+    "Matching inode numbers identify the same object.",
+  ],
+  [
+    "Make a symbolic link named shortcut to charter.",
+    "ln -s charter shortcut",
+    "Relative targets are interpreted from the link’s parent directory.",
+  ],
+  [
+    "Inspect where shortcut points.",
+    "readlink shortcut",
+    "Compare the stored path with the inode number.",
+  ],
+  [
+    "Make a directory shortcut named bazaar to market.",
+    "ln -s market bazaar",
+    "Symbolic links can point to directories too.",
+  ],
+  [
+    "Enter the stalls through bazaar.",
+    "cd bazaar/stalls",
+    "The logical path keeps the name you used.",
+  ],
+  [
+    "Return home.",
+    "cd ~",
+    "Try visiting the same place via market next.",
+    "~/bazaar/stalls",
+  ],
+  [
+    "Create market.tar from market.",
+    "tar -cf market.tar market",
+    "c creates, f names the archive.",
+  ],
+  [
+    "List market.tar without extracting.",
+    "tar -tf market.tar",
+    "t shows the table of contents.",
+  ],
+  [
+    "Create market.tgz with gzip compression.",
+    "tar -czf market.tgz market",
+    "The z flag requests gzip.",
+  ],
+  [
+    "Create a directory named unpack.",
+    "mkdir unpack",
+    "Restore to a fresh place.",
+  ],
+  [
+    "Extract market.tgz into unpack.",
+    "tar -xzf market.tgz -C unpack",
+    "x extracts. Capital C selects the destination.",
+  ],
+  [
+    "Verify the restored stall names.",
+    "ls unpack/market/stalls",
+    "Look for apples and pears.",
+  ],
+])
+  task(...row);
+unit(
+  3,
+  "Trail test • 0–3",
+  "Show what you remember. You can inspect your surroundings and retry. Example commands stay hidden during tests.",
+  "",
+  true,
+);
+quiz(
+  "Which software component did Linus announce in 1991?",
+  "A kernel",
+  ["A spreadsheet", "A desktop theme"],
+  "",
+);
+quiz(
+  "Can open source software be sold?",
+  "Yes, subject to its license",
+  ["Never", "Only when it has no source"],
+  "",
+);
+task("Visit /var/log by absolute path.", "cd /var/log");
+task("Move up two levels using a relative path.", "cd ../..", "", "/var/log");
+task("List /home itself with details.", "ls -ld /home", "", "/");
+task("Return home.", "cd ~", "", "/");
+for (const [g, c] of [
+  ["Create records.", "mkdir records"],
+  ["Make records/roll.", "touch records/roll"],
+  [
+    "Give the roll a second hard link called roster at home.",
+    "ln records/roll roster",
+  ],
+  [
+    "Create a symbolic link named today to records/roll.",
+    "ln -s records/roll today",
+  ],
+  ["Archive records in records.tar.", "tar -cf records.tar records"],
+])
+  task(g, c);
+unit(
+  4,
+  "The village gazette",
+  "The festival needs a real notice. Read the draft, add two announcements, and distribute copies. cat prints, more and less page through text. head and tail select lines.\n\nStandard input feeds a command. Standard output is its result. Redirect with > to replace or >> to append. A pipe | sends output to another command. Sort a copy before changing the original.",
+  "echo nano vim cat head tail more less sort wc uniq cut tr tee",
+);
+for (const row of [
+  [
+    "Read festival.txt.",
+    "cat festival.txt",
+    "Six lines list the festival shifts.",
+  ],
+  [
+    "Page through it with more.",
+    "more festival.txt",
+    "Scroll to read. Press q to return.",
+  ],
+  [
+    "Read it again with less.",
+    "less festival.txt",
+    "Both viewers leave the file untouched.",
+  ],
+  [
+    "Print the first three lines.",
+    "head -n 3 festival.txt",
+    "Try head -3 too.",
+  ],
+  [
+    "Print the last two lines.",
+    "tail -2 festival.txt",
+    "A minus sign introduces the count.",
+  ],
+  [
+    "In nano, add “16:00 Iris opens the orchard” on a new line.",
+    "nano festival.txt",
+    "Keep earlier lines. Save and close.",
+    "~",
+    { append: "16:00 Iris opens the orchard" },
+  ],
+  [
+    "In Vim, append “18:00 Rowan lights the lanterns”.",
+    "vim festival.txt",
+    "Press i to insert, type the line, press Escape and enter :wq.",
+    "~",
+    { append: "18:00 Rowan lights the lanterns" },
+  ],
+  [
+    "Create bulletin with the title Shellwood Festival.",
+    'echo "Shellwood Festival" > bulletin',
+    "Quotes keep spaces together.",
+  ],
+  [
+    "Append the full schedule to bulletin.",
+    "cat festival.txt >> bulletin",
+    "Do not overwrite the title.",
+  ],
+  [
+    "Append the closing line Meet at the gate.",
+    'echo "Meet at the gate" >> bulletin',
+    "Use >> to keep previous announcements.",
+  ],
+  [
+    "Read the first two lines of bulletin.",
+    "head -2 bulletin",
+    "Check the heading.",
+  ],
+  [
+    "Count all lines in bulletin.",
+    "wc -l bulletin",
+    "wc can count lines, words or bytes.",
+  ],
+  [
+    "Count the words in festival.txt using input redirection.",
+    "wc -w < festival.txt",
+    "< passes a file as standard input.",
+  ],
+  [
+    "Save the sorted schedule to ordered.",
+    "sort festival.txt > ordered",
+    "Sort times lexically using their leading zeroes.",
+  ],
+  [
+    "Preview the two latest entries through a pipe.",
+    "sort festival.txt | tail -2",
+    "No temporary file needed.",
+  ],
+  [
+    "Extract the names in column two.",
+    'cut -d " " -f 2 festival.txt',
+    "Each field is separated by a space.",
+  ],
+  [
+    "List each volunteer once, sorted alphabetically.",
+    'cut -d " " -f 2 festival.txt | sort | uniq',
+    "uniq combines adjacent duplicates.",
+  ],
+  [
+    "Save the full bulletin to notice and display it.",
+    "cat bulletin | tee notice",
+    "tee copies input to a file and standard output.",
+  ],
+])
+  task(...row);
+unit(
+  5,
+  "The town detective",
+  "find walks a directory tree and selects entries by type, name or other tests. Quote wildcards to pass a pattern to find. grep selects lines inside files.\n\nUse -i to ignore case, -n for line numbers, -v to invert a match and -c for a count. A pipeline can combine those results with other tools.",
+  "find grep which whereis",
+);
+for (const row of [
+  [
+    "Find all regular files under market.",
+    "find market -type f",
+    "f means file, d means directory, l means symbolic link.",
+  ],
+  [
+    "Find every directory under garden.",
+    "find garden -type d",
+    "The starting directory is included.",
+  ],
+  [
+    "Find every .txt name under your cottage.",
+    'find . -name "*.txt"',
+    "* matches any number of characters.",
+  ],
+  ["Find links under your cottage.", "find . -type l", "Compare with ls -l."],
+  [
+    "Find a file named apples under unpack.",
+    "find unpack -name apples",
+    "Name tests check a basename.",
+  ],
+  [
+    "Find lines mentioning Iris in festival.txt.",
+    "grep Iris festival.txt",
+    "Case matters by default.",
+  ],
+  [
+    "Show line numbers for rowan, ignoring case.",
+    "grep -in rowan festival.txt",
+    "You can split the flags.",
+  ],
+  [
+    "Count Iris lines in bulletin.",
+    "grep -c Iris bulletin",
+    "Count matching lines, not words.",
+  ],
+  [
+    "List shifts that do not mention Iris.",
+    "grep -v Iris festival.txt",
+    "Invert the match.",
+  ],
+  [
+    "Sort the shifts mentioning Rowan.",
+    "grep Rowan festival.txt | sort",
+    "Pass the matching lines to sort.",
+  ],
+  [
+    "Locate the cat executable.",
+    "which cat",
+    "The shell searches directories on PATH.",
+  ],
+])
+  task(...row);
+unit(
+  5,
+  "Scribe exam • 4–5",
+  "Prepare the festival handoff. Use text tools and search to earn your Mage seal.",
+  "",
+  true,
+);
+for (const [g, c] of [
+  ["Print the last three lines of bulletin.", "tail -3 bulletin"],
+  ["Save the first two lines of ordered in dawn.", "head -2 ordered > dawn"],
+  [
+    "Append the line Gates open early to dawn.",
+    'echo "Gates open early" >> dawn',
+  ],
+  ["Count words in dawn.", "wc -w dawn"],
+  ["Find regular files under records.", "find records -type f"],
+  [
+    "Print numbered lines mentioning Iris in bulletin.",
+    "grep -n Iris bulletin",
+  ],
+  ["Sort the bulletin and write it to handoff.", "sort bulletin > handoff"],
+])
+  task(g, c);
+unit(
+  6,
+  "Council of twenty",
+  "Each login has a user ID, a primary group and optional supplementary groups. Service accounts can use a non-login shell. Modes give owner, group and others read (4), write (2) and execute (1) rights. Directories require execute for traversal. A umask clears bits from 666 for files or 777 for directories.\n\nYour Mage seal enables sudo for a single command. This town authorizes the wheel group by policy. Membership alone does not grant power on every Linux system. Never type a real password here. Practice with status, locking and expiry.\n\nStaff four guilds with five residents each. Iris and Rowan already live here. Your avatar, the mayor and service accounts are outside the twenty.",
+  "id groups umask chmod chown chgrp sudo useradd groupadd usermod passwd chage",
+);
+for (const r of [
+  ["Inspect your identity and groups.", "id", "The first group is primary."],
+  ["List your groups.", "groups", "Your account belongs to sudoers."],
+  [
+    "Check the current mask.",
+    "umask",
+    "0022 removes group and other write access.",
+  ],
+  [
+    "Set your mask to 027.",
+    "umask 027",
+    "New regular files will usually be 640.",
+  ],
+  [
+    "Create private-notes with this mask.",
+    "touch private-notes",
+    "Look at the mode next.",
+  ],
+  [
+    "Inspect private-notes in long form.",
+    "ls -l private-notes",
+    "Read the owner, group and other triplets.",
+  ],
+  [
+    "Restrict private-notes to owner read and write.",
+    "chmod 600 private-notes",
+    "Try symbolic u=rw,go= instead.",
+  ],
+  [
+    "Restore mask 022.",
+    "umask 022",
+    "The mask does not change existing files.",
+  ],
+  [
+    "Read the protected council register using one privileged command.",
+    "sudo cat /etc/council",
+    "sudo applies to the command. The shell still handles redirection as you.",
+  ],
+  [
+    "Create lanternd as a system account with a non-login shell.",
+    "sudo useradd -r -s /usr/sbin/nologin lanternd",
+    "A service can have an identity without an interactive login.",
+  ],
+  [
+    "Inspect the account entry.",
+    "getent passwd lanternd",
+    "The final field is the login shell.",
+  ],
+])
+  task(...r);
+for (const [group, dir, names] of roster) {
+  task(
+    "Create the " + group + " group.",
+    "sudo groupadd " + group,
+    "The " + group + " team will manage /srv/" + dir + ".",
+  );
+  for (const n of names.split(" ")) {
+    if (!["iris", "rowan"].includes(n))
+      task(
+        "Invite " + n + " with a home directory.",
+        "sudo useradd -m " + n,
+        "Use -m to build a cottage. The guild roster updates as people arrive.",
+      );
+    task(
+      "Add " + n + " to " + group + " without dropping other groups.",
+      "sudo usermod -aG " + group + " " + n,
+      "-a appends. -G selects supplementary groups.",
+    );
+  }
+  const p = "/srv/" + dir,
+    owner = names.split(" ")[0];
+  for (const [g, c, h] of [
+    ["Create " + p + ".", "mkdir " + p, "/srv is managed by the town."],
     [
-      "Linus hides a seal in your home. List hidden entries with details.",
-      "ls -la",
-    ],
-    ["Read the hidden .seal file.", "cat .seal"],
-    ["Change to the village square by absolute path.", "cd /"],
-    ["Create /srv/beacon as administrator.", "sudo mkdir /srv/beacon"],
-    [
-      "Assign the beacon to nova and gardeners.",
-      "sudo chown nova:gardeners /srv/beacon",
+      "Assign " + p + " to " + owner + " and " + group + ".",
+      "chown " + owner + ":" + group + " " + p,
+      "Use owner:group.",
     ],
     [
-      "Grant full access to owner and group only.",
-      "sudo chmod 770 /srv/beacon",
+      "Give owner and group full access to " + p + ", others none.",
+      "chmod 770 " + p,
+      "A directory needs x to enter.",
     ],
-    ["Become nova in a login shell.", "su - nova"],
     [
-      "Write dawn to /srv/beacon/signal using output redirection.",
-      "echo dawn > /srv/beacon/signal",
+      "Create " + p + "/roster.",
+      "touch " + p + "/roster",
+      "Files have their own modes.",
     ],
-    ["Return to your original user.", "exit"],
     [
-      "Print the SHA-256 digest of the signal using sudo.",
-      "sudo sha256sum /srv/beacon/signal",
+      "Give the roster to group " + group + ".",
+      "chgrp " + group + " " + p + "/roster",
+      "Set its group separately.",
     ],
-    ["Connect to pine as yourself.", "ssh USER@pine"],
-    ["Verify the remote beacon service status.", "systemctl status beacon"],
-    ["Disconnect.", "exit"],
     [
-      "Restart the local lantern with one privileged command.",
-      "sudo systemctl restart lantern",
+      "Give the roster owner and group read and write, others nothing.",
+      "chmod 660 " + p + "/roster",
+      "No execute permission is needed.",
     ],
+  ])
+    task(g, "sudo " + c, h);
+}
+for (const r of [
+  [
+    "Check all members of keepers.",
+    "getent group keepers",
+    "Each guild should have five residents.",
+  ],
+  [
+    "Delegate council duties by appending nova to wheel.",
+    "sudo usermod -aG wheel nova",
+    "Only approved stewards belong to wheel.",
+  ],
+  [
+    "Inspect nova’s password status.",
+    "sudo passwd -S nova",
+    "L means locked. No passwords are collected.",
+  ],
+  [
+    "Set a fictional password for nova.",
+    "sudo passwd nova",
+    "The academy generates a practice credential automatically. Never enter a secret.",
+  ],
+  [
+    "Lock nova’s password for a shift change.",
+    "sudo passwd -l nova",
+    "A password lock is separate from other login methods.",
+  ],
+  [
+    "Unlock nova’s password.",
+    "sudo passwd -u nova",
+    "Check status again with -S.",
+  ],
+  [
+    "Set a 90 day maximum age for this practice account.",
+    "sudo chage -M 90 nova",
+    "This is a fictional council policy.",
+  ],
+  [
+    "Review the account expiry policy.",
+    "sudo chage -l nova",
+    "The policy belongs to this user.",
+  ],
+])
+  task(...r);
+unit(
+  7,
+  "The night watch",
+  "A process is a running program. PID identifies it and PPID identifies its parent. A fork creates a child. The child may then load another program with exec. Daemons keep services running without an open terminal.\n\nR means running or runnable, S sleeping, T stopped and Z a terminated child awaiting collection. A shell job may run in the background with &. Signals let you pause, continue or request termination.",
+  "ps top jobs sleep kill bg fg systemctl journalctl",
+);
+for (const r of [
+  [
+    "Survey the town processes.",
+    "ps -ef",
+    "PID 1 supervises services. Compare PID and PPID.",
+  ],
+  ["Take a top snapshot.", "top", "Look for the sleeping lantern keeper."],
+  [
+    "Check the lantern daemon.",
+    "systemctl status lantern",
+    "A stopped lantern leaves the gate dark.",
+  ],
+  [
+    "Start the lantern.",
+    "sudo systemctl start lantern",
+    "Check ps again to see lanternd.",
+  ],
+  [
+    "Enable the lantern for future boots.",
+    "sudo systemctl enable lantern",
+    "Enabling and starting do different things.",
+  ],
+  [
+    "Inspect the lantern journal.",
+    "journalctl -u lantern",
+    "The journal records service changes.",
+  ],
+  [
+    "Ask the shell to launch a 300 second background timer.",
+    "sleep 300 &",
+    "The shell forks a child. Simulated time advances using the village clock.",
+  ],
+  [
+    "Find the timer job and its PID.",
+    "jobs -l",
+    "A job number belongs to a shell. A PID belongs to the system.",
+  ],
+  [
+    "Pause your newest job.",
+    "kill -STOP %+",
+    "STOP suspends a process without ending it. You can use its PID.",
+  ],
+  ["Check the stopped state.", "jobs", "Look for T."],
+  ["Resume it in the background.", "bg %+", "CONT resumes a stopped process."],
+  [
+    "Request termination of the timer.",
+    "kill -TERM %+",
+    "TERM asks the process to exit. Only practice on your own timers.",
+  ],
+  [
+    "Confirm that no timer jobs remain.",
+    "jobs",
+    "The shell collected the child.",
+  ],
+])
+  task(...r);
+quiz(
+  "What does fork create?",
+  "A child process",
+  ["A directory", "A password"],
+  "The child has its own PID.",
+);
+unit(
+  8,
+  "The supply depot",
+  "A repository is a catalog of packages. Shellwood uses a simulated Fedora-style DNF catalog. Installing a package registers its executable. A driver connects hardware to the kernel. Block devices expose storage in addressable blocks.\n\nUse the workshop to attach a practice disk. Loading its driver makes it available to the town. No commands reach physical devices.",
+  "dnf lspci lsmod modprobe lsblk",
+);
+for (const r of [
+  [
+    "List enabled repositories.",
+    "dnf repolist",
+    "Check the source before installing.",
+  ],
+  [
+    "Search the catalog for tree.",
+    "dnf search tree",
+    "tree shows a directory hierarchy.",
+  ],
+  [
+    "Install tree.",
+    "sudo dnf install tree",
+    "The package supplies /usr/bin/tree.",
+  ],
+  ["Use tree on market.", "tree market", "Compare this view with find."],
+  [
+    "List installed packages.",
+    "dnf list installed",
+    "Check the installed package name.",
+  ],
+  ["Remove tree.", "sudo dnf remove tree", "The executable leaves /usr/bin."],
+  [
+    "Inspect the town hardware bus.",
+    "lspci",
+    "Find the virtual storage controller.",
+  ],
+  ["List loaded drivers.", "lsmod", "Modules extend the kernel."],
+  [
+    "Attach a practice disk in the workshop.",
+    "@disk",
+    "Use the workshop button.",
+  ],
+  [
+    "Load the virtio_blk driver.",
+    "sudo modprobe virtio_blk",
+    "The attached disk becomes /dev/vdb.",
+  ],
+  [
+    "Inspect the new block device.",
+    "lsblk",
+    "vda is the protected system disk. vdb is a spare.",
+  ],
+])
+  task(...r);
+unit(
+  9,
+  "Across the pass",
+  "An address identifies a network interface. Routes select the next hop. Name resolution maps pine to a documentation address. ICMP reachability does not prove a service is listening.\n\nSSH uses key pairs. Keep the private part local. Only fictional tokens exist here. A login shell changes identity and working directory. Check the prompt before acting.\n\nSELinux applies mandatory policy alongside regular permissions. Labels describe security contexts. Inspect a misplaced label and restore its expected value.",
+  "su ip getent ping ssh ssh-keygen ssh-copy-id getenforce sestatus restorecon sha256sum",
+);
+for (const r of [
+  [
+    "Open nova’s login shell.",
+    "su - nova",
+    "The game simulates successful authentication.",
+  ],
+  [
+    "Write sunrise into the shared orchard roster.",
+    "echo sunrise >> /srv/orchard/roster",
+    "Group rights allow this without sudo.",
+  ],
+  ["Return to your previous shell.", "exit", "Restore your identity."],
+  [
+    "Open a root login shell.",
+    "sudo -i",
+    "Use exit as soon as the job is done.",
+  ],
+  ["Verify your effective user.", "whoami", "Check the # prompt."],
+  [
+    "Read the final line of the mayor’s ledger.",
+    "tail -1 /root/ledger",
+    "Find the neighboring village.",
+  ],
+  [
+    "Leave the privileged shell.",
+    "exit",
+    "Reduce privileges before traveling.",
+  ],
+  ["Inspect network addresses.", "ip addr", "Find the prefix length."],
+  ["Inspect the default route.", "ip route", "Identify the gateway."],
+  ["Resolve pine.", "getent hosts pine", "Use the local name service."],
+  [
+    "Send one simulated reachability check to pine.",
+    "ping -c 1 pine",
+    "This teaching host is fictional.",
+  ],
+  [
+    "Hash the bulletin.",
+    "sha256sum bulletin",
+    "A digest can be compared with a trusted value.",
+  ],
+  [
+    "Generate a practice key pair.",
+    "ssh-keygen -t ed25519",
+    "Only the .pub part is shared.",
+  ],
+  [
+    "Enroll your public token at pine.",
+    "ssh-copy-id USER@pine",
+    "Pine approved your account.",
+  ],
+  ["Connect to pine.", "ssh USER@pine", "Watch the hostname change."],
+  [
+    "Restart the beacon on pine.",
+    "sudo systemctl restart beacon",
+    "Check the host before restarting.",
+  ],
+  ["Read dispatch on pine.", "cat dispatch", "This is a separate filesystem."],
+  ["Return to Shellwood.", "exit", "Leave the remote shell."],
+  [
+    "Check SELinux enforcement.",
+    "getenforce",
+    "Enforcing means the policy is applied.",
+  ],
+  [
+    "Inspect the label of /srv/banner.",
+    "ls -Z /srv/banner",
+    "The town web service needs httpd_sys_content_t.",
+  ],
+  [
+    "Restore the expected banner label.",
+    "sudo restorecon /srv/banner",
+    "Use the policy mapping. Keep enforcement enabled.",
+  ],
+  [
+    "Verify the repaired label.",
+    "ls -Z /srv/banner",
+    "Confirm the content type.",
+  ],
+])
+  task(...r);
+unit(
+  10,
+  "The vault",
+  "A mount connects a filesystem to a directory. df reports mounted capacity, while du estimates space used by files. tar preserves a tree. A backup is useful only if you can restore it.\n\ndd copies bytes from if to of. Reversing them could destroy real data. Only tiny fictional disk images in your home are accepted here. Compare hashes before trusting a copy.",
+  "mount umount df du dd",
+);
+for (const r of [
+  [
+    "Check the disks again.",
+    "lsblk",
+    "The practice disk already has a filesystem.",
+  ],
+  [
+    "Mount the practice volume at /mnt.",
+    "sudo mount /dev/vdb /mnt",
+    "Only the simulated spare volume is allowed.",
+  ],
+  ["Inspect mounted capacity.", "df -h", "Look for /mnt."],
+  [
+    "Estimate space used by market.",
+    "du -sh market",
+    "Inspect before archiving.",
+  ],
+  [
+    "Back up the festival file and bulletin to /mnt/fair.tgz.",
+    "tar -czf /mnt/fair.tgz festival.txt bulletin",
+    "The mounted practice disk belongs to you.",
+  ],
+  ["Inspect the backup.", "tar -tzf /mnt/fair.tgz", "Verify both names."],
+  ["Make recovery at home.", "mkdir recovery", "Use a fresh directory."],
+  [
+    "Restore the backup into recovery.",
+    "tar -xzf /mnt/fair.tgz -C recovery",
+    "Keep originals intact.",
+  ],
+  [
+    "Compare the original and restored bulletin digests.",
+    "sha256sum bulletin recovery/bulletin",
+    "They should match.",
+  ],
+  ["Unmount the disk.", "sudo umount /mnt", "Unmount before disconnecting."],
+  [
+    "Copy four 512-byte blocks from sample.img to copy.img.",
+    "dd if=sample.img of=copy.img bs=512 count=4",
+    "This small virtual image contains exactly four blocks.",
+  ],
+  [
+    "Verify both image checksums.",
+    "sha256sum sample.img copy.img",
+    "Look for identical digests.",
+  ],
+])
+  task(...r);
+unit(
+  11,
+  "The script workshop",
+  "A shell script is a text file of commands. #!/bin/bash selects an interpreter. Use a variable to name a location or message, and quote its expansion. $1 receives the first argument.\n\nWrite real lines in the editor. Shellwood runs a limited interpreter for safe reporting scripts. Try echo, cat, ls, pwd, wc, grep and date. Nothing is sent to a host shell.",
+  "bash date",
+);
+const morning =
+  '#!/bin/bash\ntown=Shellwood\necho "Good morning, $town"\nwc -l bulletin';
+const welcomeScript = '#!/bin/bash\necho "Welcome, $1"\nhead -2 bulletin';
+function scriptTask(file, body, description) {
+  task(
+    description,
+    "nano " + file,
+    "Use nano or vim. Enter the lines below and save.",
+    "~",
+    { body },
+  );
+}
+scriptTask(
+  "morning.sh",
+  morning,
+  "Write morning.sh to greet the town and count the bulletin lines.",
+);
+task(
+  "Run morning.sh through Bash.",
+  "bash morning.sh",
+  "Check the expanded variable and line count.",
+);
+task(
+  "Add owner execute permission to morning.sh.",
+  "chmod u+x morning.sh",
+  "A directly executed script needs execute permission.",
+);
+task(
+  "Execute morning.sh directly.",
+  "./morning.sh",
+  "./ selects this directory.",
+);
+scriptTask(
+  "welcome.sh",
+  welcomeScript,
+  "Create welcome.sh to greet the first argument and preview the bulletin.",
+);
+task(
+  "Greet Iris with your script.",
+  "bash welcome.sh Iris",
+  "The first argument replaces $1.",
+);
+task(
+  "Reuse the same script for Rowan.",
+  "bash welcome.sh Rowan",
+  "Only the argument changes.",
+);
+unit(
+  12,
+  "Clock tower automation",
+  "A loop repeats work. A conditional chooses whether to run a block. Use the test [ -f name ] to check for a regular file.\n\nA cron schedule has five fields in order: minute, hour, day of month, month, weekday. Stars match any value. Test a script manually before scheduling it. Advance the village clock to observe a run.",
+  "crontab",
+);
+const report =
+  '#!/bin/bash\nfor team in gardeners scribes keepers couriers\ndo\n  echo "Shift for $team"\ndone\nif [ -f bulletin ]\nthen\n  wc -l bulletin\nfi';
+scriptTask(
+  "rounds.sh",
+  report,
+  "Write rounds.sh with a guild loop and a file check.",
+);
+task(
+  "Test rounds.sh.",
+  "bash rounds.sh",
+  "Check for four shifts and the line count.",
+);
+task(
+  "Save the report output to shifts.",
+  "bash rounds.sh > shifts",
+  "Redirect the entire script output.",
+);
+task("Count the lines in shifts.", "wc -l shifts", "Expect five lines.");
+task(
+  "Write schedule to run rounds.sh daily at 08:00.",
+  "nano schedule",
+  "Use the five time fields followed by the command.",
+  "~",
+  { body: "0 8 * * * bash rounds.sh >> daily.log" },
+);
+task(
+  "Install your simulated crontab.",
+  "crontab schedule",
+  "Only the virtual scheduler reads it.",
+);
+task("Inspect your schedule.", "crontab -l", "Check the hour before running.");
+task(
+  "Advance the clock to the next 08:00.",
+  "@clock",
+  "Use the clock tower button to simulate the next scheduled run.",
+);
+task("Check daily.log.", "cat daily.log", "Check that each guild has a shift.");
+task(
+  "Advance one more day.",
+  "@clock",
+  "The append operator keeps yesterday’s report.",
+);
+task(
+  "Count two days of reports.",
+  "wc -l daily.log",
+  "Ten lines show two successful runs.",
+);
+function race(n, title, intro, rounds) {
+  const i = levels.lastIndexOf(n) + 1;
+  chapters.splice(i, 0, [title, ...rounds]);
+  levels.splice(i, 0, n);
+  briefs.splice(i, 0, intro);
+  exams.push(i);
+}
+chapters[4] = [
+  "Bramble • Gate sprint",
+  ["Race to /var/log by absolute path.", "cd /var/log"],
+  ["Climb two levels with a relative path.", "cd ../..", "", "/var/log"],
+  ["Check the permissions of /home itself.", "ls -ld /home", "", "/"],
+  ["Return to your cottage.", "cd ~", "", "/"],
+  [
+    "Find the bot’s hidden obstacle inside track. Include dot entries.",
+    "ls -a track",
+  ],
+  ["Remove only the bot file track/.snare.", "rm track/.snare"],
+  ["Remove the bot’s empty track/barrier folder.", "rmdir track/barrier"],
+  ["Create track/checkpoint.", "mkdir track/checkpoint"],
+  [
+    "Plant a file named flag in track/checkpoint.",
+    "touch track/checkpoint/flag",
+  ],
+  [
+    "Give flag a second hard link named finish in track.",
+    "ln track/checkpoint/flag track/finish",
+  ],
+  [
+    "Make a symbolic link at home named winner pointing to track/finish.",
+    "ln -s track/finish winner",
+  ],
+  ["Bundle track into finish.tar.", "tar -cf finish.tar track"],
+];
+briefs[4] =
+  "Bramble set up a race through the archives. Reach the right streets first, clear the obstacles in your own track and build a finish gate. Only the two marked obstacles need removal. Use the terminal to score. The map can help you get your bearings.";
+chapters[7] = [
+  "Scribble • Press deadline",
+  [
+    "Find all names ending in .txt below newsroom.",
+    'find newsroom -name "*.txt"',
+  ],
+  [
+    "Print the lines marked VERIFIED in newsroom/wire.txt.",
+    "grep VERIFIED newsroom/wire.txt",
+  ],
+  [
+    "Count lines marked DRAFT in newsroom/wire.txt.",
+    "grep -c DRAFT newsroom/wire.txt",
+  ],
+  [
+    "Sort just the VERIFIED lines from newsroom/wire.txt into press.",
+    "grep VERIFIED newsroom/wire.txt | sort > press",
+  ],
+  ["Check the first two lines of press.", "head -2 press"],
+  [
+    "Open press in nano and add “20:00 Gates close” on a new line.",
+    "nano press",
+    "",
+    "~",
+    { append: "20:00 Gates close" },
+  ],
+  [
+    "Write the heading Festival Update into edition.",
+    'echo "Festival Update" > edition',
+  ],
+  ["Append the contents of press to edition.", "cat press >> edition"],
+  ["Count lines in edition.", "wc -l edition"],
+  [
+    "Publish by copying edition to newsroom/final.txt.",
+    "cp edition newsroom/final.txt",
   ],
 ];
-const exams = [4, 6, 8],
-  key = "shellwood-v1",
+briefs[7] =
+  "Scribble mixed old drafts with verified festival news. Search the newsroom, separate facts from drafts and publish an accurate edition before the bot sends the wrong schedule to town.";
+race(
+  8,
+  "Cog • Shift change",
+  "Cog has disrupted the depot. Reopen the guild desk, restore service and replace the missing tree utility before the next shift.",
+  [
+    ["Check members of couriers.", "getent group couriers"],
+    ["Create /srv/dispatch as administrator.", "sudo mkdir /srv/dispatch"],
+    [
+      "Assign /srv/dispatch to wren and couriers.",
+      "sudo chown wren:couriers /srv/dispatch",
+    ],
+    [
+      "Grant full rights to owner and group only.",
+      "sudo chmod 770 /srv/dispatch",
+    ],
+    ["Inspect every process in full format.", "ps -ef"],
+    ["Restart the lantern service.", "sudo systemctl restart lantern"],
+    ["Read the lantern journal.", "journalctl -u lantern"],
+    ["Install tree again.", "sudo dnf install tree"],
+    ["Inspect market with tree.", "tree market"],
+    ["Confirm that the spare disk appears.", "lsblk"],
+  ],
+);
+race(
+  10,
+  "Mist • Rescue relay",
+  "Mist knocked the Pine beacon offline and swapped a security label. Restore contact, repair the label and rescue the schedule from your stored backup.",
+  [
+    ["Resolve the name pine.", "getent hosts pine"],
+    ["Send pine a single reachability check.", "ping -c 1 pine"],
+    ["Log into pine as yourself.", "ssh USER@pine"],
+    ["Restart the beacon with admin rights.", "sudo systemctl restart beacon"],
+    ["Leave the remote shell.", "exit"],
+    ["Restore the expected /srv/banner label.", "sudo restorecon /srv/banner"],
+    ["Mount the spare /dev/vdb at /mnt.", "sudo mount /dev/vdb /mnt"],
+    ["Create a directory called rescue.", "mkdir rescue"],
+    ["Extract /mnt/fair.tgz into rescue.", "tar -xzf /mnt/fair.tgz -C rescue"],
+    [
+      "Compare bulletin and rescue/bulletin with SHA-256.",
+      "sha256sum bulletin rescue/bulletin",
+    ],
+    ["Unmount the volume.", "sudo umount /mnt"],
+  ],
+);
+unit(
+  12,
+  "Linus • The clockwork crown",
+  "Linus challenges you to automate the final handoff. Repair the dispatch script, test its arguments, verify the scheduled shift reports and restore the villages before his clock runs out.",
+  "",
+  true,
+);
+for (const row of [
+  ["Read the unfinished dispatch.sh.", "cat dispatch.sh"],
+  [
+    "Edit dispatch.sh to print “Ready, ” followed by the first argument and then count the lines in bulletin.",
+    "vim dispatch.sh",
+    "",
+    "~",
+    { body: '#!/bin/bash\necho "Ready, $1"\nwc -l bulletin', testScript: true },
+  ],
+  ["Give the script owner execute permission.", "chmod u+x dispatch.sh"],
+  ["Run ./dispatch.sh with the name Nova.", "./dispatch.sh Nova"],
+  [
+    "Use Bash to run dispatch.sh for Elm, saving output to signal.",
+    "bash dispatch.sh Elm > signal",
+  ],
+  ["Check the installed automation schedule.", "crontab -l"],
+  ["Advance to the next scheduled run.", "@clock"],
+  ["Count lines containing Shift in daily.log.", "grep -c Shift daily.log"],
+  [
+    "Create the gzip archive crown.tgz from signal and daily.log.",
+    "tar -czf crown.tgz signal daily.log",
+  ],
+  ["Verify the archive contents.", "tar -tzf crown.tgz"],
+  ["Connect to pine as yourself.", "ssh USER@pine"],
+  ["Verify the beacon status.", "systemctl status beacon"],
+  ["Disconnect.", "exit"],
+  [
+    "Restart the local lantern with one privileged command.",
+    "sudo systemctl restart lantern",
+  ],
+])
+  task(...row);
+const rivals = ["Bramble", "Scribble", "Cog", "Mist", "Linus"];
+const isBattle = () => exams.includes(S.ch),
+  finalIndex = chapters.length - 1;
+const rivalBot = group(scene);
+rivalBot.visible = false;
+box(rivalBot, 0x38364c, 0, 1.22, 0, 1.16, 1.14, 0.85);
+box(rivalBot, 0xf1a83e, 0, 2.15, 0, 1.65, 1.18, 1);
+box(rivalBot, 0x29243f, 0, 2.18, 0.52, 1.42, 0.72, 0.12);
+for (const side of [-1, 1]) {
+  ball(rivalBot, 0x69f4e2, 0.34 * side, 2.23, 0.62, 0.115, 0.17, 0.07);
+  ball(rivalBot, 0xdb6751, 0.81 * side, 1.27, 0, 0.22, 0.43, 0.21);
+  ball(rivalBot, 0x31304a, 0.36 * side, 0.45, 0, 0.3, 0.24, 0.4);
+}
+cyl(rivalBot, 0x585064, 0, 2.96, 0, 0.05, 0.6);
+star(rivalBot, 0, 3.3, 0, 0.29);
+const botBadge = box(rivalBot, 0x79dcb1, 0, 1.22, 0.47, 0.72, 0.42, 0.14);
+let previousTask = null,
+  repeatState = null;
+let fight = null,
+  clockAction = false;
+function prep() {
+  S.cwd = home(S.name);
+  S.user = S.name;
+  S.host = "shellwood";
+  S.stack = [];
+  delete S.prev;
+  const h = host(),
+    fs = h.fs;
+  const add = (key, text = null) => {
+    const p = home() + "/" + key;
+    if (!fs[p])
+      fs[p] = {
+        text,
+        owner: S.name,
+        group: S.name,
+        mode: text === null ? "755" : "644",
+      };
+  };
+  if (S.ch === 4) {
+    add("track");
+    add("track/.snare", "Bramble\n");
+    add("track/barrier");
+  }
+  if (S.ch === 7) {
+    add("newsroom");
+    add("newsroom/old.txt", "DRAFT Canceled\n");
+    add(
+      "newsroom/wire.txt",
+      "16:00 VERIFIED Orchard tour\n21:00 DRAFT Old closing time\n09:00 VERIFIED Gate opens\n13:00 DRAFT Rain delay\n12:00 VERIFIED Picnic\n",
+    );
+  }
+  if (S.ch === 14) {
+    S.pine.running = false;
+    fs["/srv/banner"].label = "user_tmp_t";
+  }
+  if (S.ch === finalIndex)
+    add(
+      "dispatch.sh",
+      "#!/bin/bash\n# Add the greeting and line count here.\n",
+    );
+  if (isBattle()) S.race = { elapsed: 0, pace: 0 };
+  else delete S.race;
+}
+function repeatLast() {
+  if (!previousTask || repeatState || isBattle()) return;
+  repeatState = [S, checkpoint, chapterStart];
+  S = clone(previousTask);
+  checkpoint = clone(S);
+  advice = undoState = null;
+  log("↺ Practice the previous task. Your original progress is safe.");
+  refresh(true);
+  $("cmd").focus();
+}
+function endRepeat() {
+  if (!repeatState) return;
+  [S, checkpoint, chapterStart] = repeatState;
+  repeatState = null;
+  advice = undoState = null;
+  refresh(true);
+}
+function complete() {
+  if (repeatState) {
+    endRepeat();
+    notify("Practice complete • back to your task");
+    return;
+  }
+  previousTask = isBattle() ? null : clone(checkpoint);
+  advice = undoState = null;
+  const old = S.ch;
+  if (isBattle() && (!fight || overTime())) return;
+  if (isBattle() && S.step === chapters[S.ch].length - 1 && fight.practice) {
+    stopRace();
+    S = clone(chapterStart);
+    checkpoint = clone(S);
+    refresh(true);
+    lessonDialog("Practice finished. Start the race to earn your seal.");
+    return;
+  }
+  S.step++;
+  if (!lesson()) {
+    S.ch++;
+    S.step = 1;
+    stopRace();
+    prep();
+  }
+  checkpoint = clone(S);
+  checkWorkshop();
+  log("✦ Spell mastered!");
+  villageSound.chime(old !== S.ch);
+  if (old !== S.ch) {
+    chapterStart = clone(S);
+    lessonDialog(
+      exams.includes(old) ? rivals[exams.indexOf(old)] + " defeated!" : "",
+    );
+    if (S.ch === 2) villageSound.speak("tux-arrives");
+    if (S.ch === finalIndex) villageSound.speak("challenge");
+    if (S.ch > finalIndex) villageSound.speak("victory");
+  } else {
+    notify("✦ Spell mastered");
+    $("quest").scrollTop = 0;
+  }
+}
+function stopRace() {
+  fight = null;
+  $("race").hidden = true;
+}
+function overTime() {
+  return fight && !fight.practice && S.race.elapsed >= fight.limit;
+}
+function playRace(tempo) {
+  if (tempo !== S.race.pace && (S.step > 1 || S.race.elapsed > 0)) {
+    S = clone(chapterStart);
+    checkpoint = clone(S);
+  }
+  S.race.pace = tempo;
+  fight = {
+    limit: (chapters[S.ch].length - 1) * tempo,
+    practice: tempo === 0,
+    last: performance.now(),
+  };
+  $("modal").close();
+  refresh(true);
+  $("cmd").focus();
+}
+function raceFrame(now) {
+  if (!fight) return;
+  if (!document.hidden)
+    S.race.elapsed += Math.max(0, (now - fight.last) / 1000);
+  fight.last = now;
+  const progress = (S.step - 1) / (chapters[S.ch].length - 1);
+  const bot = fight.practice
+    ? progress * 0.72
+    : Math.min(1, S.race.elapsed / fight.limit);
+  $("rivalBar").style.width = bot * 100 + "%";
+  $("mageBar").style.width = progress * 100 + "%";
+  $("timer").textContent = fight.practice
+    ? "Rehearsal"
+    : Math.ceil(Math.max(0, fight.limit - S.race.elapsed)) + "s";
+  if (overTime()) {
+    const msg =
+      rivals[exams.indexOf(S.ch)] +
+      " reached the finish. Your earlier levels are safe. Try a slower pace or rehearse.";
+    stopRace();
+    S = clone(chapterStart);
+    checkpoint = clone(S);
+    edit = null;
+    refresh(true);
+    lessonDialog(msg);
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  if (fight) fight.last = performance.now();
+});
+const labs = [
+  "Try it • After the questions, enter whoami. The shell prints your account name.",
+  "Try it • From home, cd garden then pwd. Go back with cd .. and switch again with cd -. Compare ls -a and ls -A. Use Walk to see the same paths on screen.",
+  "Try it • Compare ls /etc with ls -d /etc. The first looks inside. The second shows the directory entry. Try cd /var/log, then cd ../.. and pwd.",
+  "Try it • touch sample, ln sample twin, then ls -li sample twin. Compare ln -s sample pointer and readlink pointer. With tar, use -c to create, -t to list, -x to extract and -f before the archive name.",
+  "Try it • Compare head -n 2 festival.txt and head -2 festival.txt. The pipe in sort festival.txt | head -2 shows the earliest two shifts. In Vim, i enters insert mode. Escape then :wq saves and quits.",
+  "Try it • find . -type f lists files below you. grep -in iris festival.txt prints line numbers even if case differs. Combine filters with a pipe.",
+  "Try it • id iris shows membership. In chmod 640 file, the owner can read and write, the group can read and everyone else gets nothing. The four guilds manage food, records, lighting and mail. The Guilds button shows the roster.",
+  "Try it • Start a timer with sleep 300 &. In jobs -l, compare the job number with its PID in ps -ef. %+ selects your newest job. A STOP signal can be reversed with CONT.",
+  "Try it • dnf search tree queries a catalog. sudo dnf install tree adds the command. In the device workshop, compare lsblk before and after loading the driver.",
+  "Try it • ip addr shows local interfaces and ip route shows gateways. Compare the host in your prompt before and after traveling. ls -Z /srv/banner inspects a security label.",
+  "Try it • Compare lsblk and df -h after mounting. Restore your archive to another directory. Use sha256sum on both copies and compare the long digests.",
+  'Try it • Set a variable with town=Shellwood. Use echo "$town" to expand its value. Run bash morning.sh first. After chmod u+x morning.sh, try ./morning.sh.',
+  "Try it • In 0 8 * * * the first field is minute zero and the second is hour eight. Run the script once by hand, schedule it and compare the log across two days.",
+];
+
+function lessonDialog(msg = "") {
+  if (!lesson()) {
+    modal(
+      '<small>Sysadmin • Five victories</small><h2>Keeper of Shellwood</h2><p>You beat Linus, restored both villages and automated the morning shift. Your spellbook is complete.</p><button class="gold" onclick="$(\'modal\').close()">Explore the village</button>',
+    );
+    return;
+  }
+  const battle = isBattle(),
+    resume = S.race?.pace;
+  modal(
+    "<small>" +
+      (battle
+        ? "Battle " + (exams.indexOf(S.ch) + 1) + " of 5"
+        : "Level " + level() + " • Lesson") +
+      "</small><h2>" +
+      chapters[S.ch][0] +
+      '</h2><p id="result"></p><div id="intro"></div><div id="choices"></div>',
+  );
+  $("result").textContent = msg;
+  for (const t of briefs[S.ch].split("\n\n")) {
+    let p = document.createElement("p");
+    p.textContent = t;
+    $("intro").append(p);
+  }
+  if (!battle) {
+    const p = document.createElement("p");
+    p.textContent = labs[level()];
+    p.className = "lab";
+    $("intro").append(p);
+  }
+  if (battle && !fight) {
+    const info = document.createElement("p");
+    info.textContent =
+      "Each correct task advances your lane. Beat the rival to the finish to unlock the next stage. Rehearsal is untimed and ungraded. Changing pace restarts this race.";
+    $("intro").append(info);
+    for (const [caption, seconds] of [
+      ["Race", 30],
+      ["Relaxed", 90],
+      ["Rehearse", 0],
+    ])
+      addButton(
+        "choices",
+        caption +
+          (seconds
+            ? " • " +
+              Math.ceil((seconds * (chapters[S.ch].length - 1)) / 60) +
+              " min"
+            : ""),
+        () => playRace(seconds),
+        seconds === 30,
+      );
+  } else addButton("choices", "Continue ➜", () => $("modal").close(), true);
+}
+function addButton(id, title, fn, gold = false) {
+  const b = document.createElement("button");
+  b.textContent = title;
+  b.onclick = fn;
+  if (gold) b.className = "gold";
+  $(id).append(b);
+  return b;
+}
+function promptUI() {
+  const l = lesson(),
+    exam = isBattle(),
+    box = $("help");
+  box.replaceChildren();
+  $("race").hidden = !fight;
+  $("stage").textContent = l
+    ? (exam ? "Battle " + (exams.indexOf(S.ch) + 1) : "Level " + level()) +
+      " • " +
+      S.step +
+      " / " +
+      (chapters[S.ch].length - 1)
+    : "All five rivals defeated";
+  $("lesson").textContent = chapters[S.ch]?.[0] || "Village keeper";
+  $("bar").style.width =
+    (l ? (100 * (S.step - 1)) / (chapters[S.ch].length - 1) : 100) + "%";
+  $("goal").textContent = l
+    ? sub(l[0])
+    : "Both villages are safe. Keep exploring with your complete spellbook.";
+  $("why").textContent = l
+    ? exam
+      ? ""
+      : (level() >= 2 ? "Tux • " : "") + (l[2] || "")
+    : "";
+  $("breadcrumb").textContent = S.host + "  ›  " + S.cwd;
+  $("directions").hidden =
+    !walking && !l?.[1].startsWith("@~") && l?.[1] !== "@/home";
+  if (!l) return;
+  if (exam && !fight) {
+    addButton("help", "Choose race pace", () => lessonDialog(), true);
+    return;
+  }
+  if (l[1] === "?") {
+    const options = l[4].answers;
+    for (let answer of [...options].sort(() => Math.random() - 0.5))
+      addButton("help", answer, () => {
+        if (answer !== options[0]) {
+          log("Try again. " + l[2]);
+          $("why").textContent = l[2];
+          return;
+        }
+        complete();
+        refresh();
+      });
+  } else if (l[1] === "@clock" || l[1] === "@disk") {
+    addButton(
+      "help",
+      l[1] === "@disk" ? "Attach spare disk" : "Advance to 08:00",
+      async () => {
+        if (l[1] === "@disk") {
+          host().disk = true;
+          log("Workshop • virtual disk connected.");
+          complete();
+          refresh();
+          return;
+        }
+        try {
+          clockAction = true;
+          await execute("__tick");
+          complete();
+          refresh();
+        } catch (e) {
+          log(e.message);
+        } finally {
+          clockAction = false;
+        }
+      },
+      true,
+    );
+  } else if (!exam && !l[1].startsWith("@")) {
+    const hint = document.createElement("code");
+    hint.id = "hint";
+    hint.hidden = true;
+    let prefix =
+      S.cwd !== lessonBase() &&
+      S.user === checkpoint.user &&
+      S.host === checkpoint.host &&
+      !/^(cd [/~]|whoami|pwd|type |exit|ssh|sudo|ip |ping |getent |systemctl |journalctl |su )/.test(
+        l[1],
+      )
+        ? "cd " + quotePath(lessonBase()) + "\n"
+        : "";
+    hint.textContent = prefix + sub(l[1]);
+    addButton("help", "Show spell", (ev) => {
+      hint.hidden = !hint.hidden;
+      ev.target.textContent = hint.hidden ? "Show spell" : "Hide spell";
+      $("cmd").focus();
+    });
+    box.append(hint);
+  }
+  if (!exam && l[4]?.body) {
+    const code = document.createElement("pre");
+    code.textContent = l[4].body;
+    box.append(code);
+  }
+  if (!exam) addButton("help", "Lesson", () => lessonDialog());
+  if (repeatState) {
+    $("stage").textContent = "Repeat • ungraded";
+    addButton("help", "Back to task", endRepeat, true);
+  } else if (!exam && previousTask?.ch === S.ch)
+    addButton("help", "Repeat last", repeatLast);
+  addButton("help", "Retry task", retry);
+  if (level() === 6 && !exam)
+    addButton("help", "Guilds • " + residentCount() + "/20", guilds);
+}
+function residentCount() {
+  return roster
+    .flatMap((r) => r[2].split(" "))
+    .filter((v) => S.shellwood.users[v]).length;
+}
+function guilds() {
+  modal(
+    '<small>Town council</small><h2>Guild register</h2><div id="guildList"></div>',
+  );
+  for (const [g, d, names] of roster) {
+    let p = document.createElement("p");
+    p.textContent =
+      g +
+      " • /srv/" +
+      d +
+      "\n" +
+      names
+        .split(" ")
+        .map(
+          (v) =>
+            (S.shellwood.users[v]?.includes(g)
+              ? "✓ "
+              : S.shellwood.users[v]
+                ? "○ "
+                : "· ") + v,
+        )
+        .join("   ");
+    $("guildList").append(p);
+  }
+}
+function walkMode() {
+  document.activeElement?.blur();
+  walking = true;
+  $("directions").hidden = false;
+  notify("Use the arrows to visit a directory. Enter returns to typing.");
+}
+async function stepTo(dir) {
+  if (isBattle() && !fight) {
+    lessonDialog();
+    return;
+  }
+  const homePath = home(S.name);
+  const here =
+    places
+      .filter(([v]) => S.cwd === v || S.cwd.startsWith(v + "/"))
+      .sort((a, b) => b[0].length - a[0].length)[0] || places[0];
+  const [, x, z] = here,
+    [dx, dz] = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir];
+  const score = ([v, a, b]) => {
+    const straight = (a - x) * dx + (b - z) * dz,
+      side = Math.abs((a - x) * dz - (b - z) * dx);
+    return straight <= 0 ||
+      (v === "/root" && S.user !== "root") ||
+      (v.startsWith("/home/") && !v.startsWith(homePath) && v !== home())
+      ? Infinity
+      : straight + side * 1.55;
+  };
+  const fixed = {
+    [homePath]: { down: homePath + "/garden", right: "/home" },
+    [homePath + "/garden"]: { up: homePath },
+    "/home": { left: homePath, up: "/" },
+    "/": { down: "/home" },
+  }[here[0]]?.[dir];
+  const next =
+    fixed ||
+    places
+      .filter((p) => isFinite(score(p)))
+      .sort((a, b) => score(a) - score(b))[0]?.[0];
+  if (!next || S.host !== "shellwood") {
+    notify("No open landmark that way. Try another arrow.");
+    return;
+  }
+  const l = lesson();
+  await run("cd " + next, false);
+  if (
+    l &&
+    l[1].startsWith("@") &&
+    path(l[1].slice(1)) === next &&
+    S.cwd === next
+  ) {
+    complete();
+    refresh();
+  }
+  walking = true;
+  $("directions").hidden = false;
+  document.activeElement?.blur();
+}
+
+const key = "shellwood-academy-v2",
   clone = structuredClone;
 let S,
   checkpoint,
@@ -879,28 +2184,24 @@ function newHost(user, remote = false) {
     );
     add(home + "/.seal", "The dawn signal belongs in /srv/beacon.\n", user);
   }
-  return {
-    fs,
-    users,
-    groups,
-    service: remote ? "beacon" : "lantern",
-    running: false,
-    enabled: false,
-    events: ["Installed."],
-  };
+  return seedTown(
+    {
+      fs,
+      users,
+      groups,
+      service: remote ? "beacon" : "lantern",
+      running: false,
+      enabled: false,
+      events: ["Installed."],
+    },
+    user,
+    remote,
+  );
 }
 const host = () => S[S.host],
   home = (u = S.user) => (u === "root" ? "/root" : "/home/" + u),
   sub = (t) => t.replaceAll("USER", S.name),
   lesson = () => chapters[S.ch]?.[S.step],
-  rank = () =>
-    S.ch < 5
-      ? "Neophyte"
-      : S.ch < 7
-        ? "Mage"
-        : S.ch < 9
-          ? "Archmage"
-          : "Sysadmin",
   fail = (t) => {
     throw Error(t);
   },
@@ -915,6 +2216,7 @@ function path(a = ".") {
   return "/" + parts.join("/");
 }
 function save() {
+  if (repeatState) return;
   try {
     localStorage.setItem(key, JSON.stringify([S, checkpoint, chapterStart]));
   } catch {
@@ -939,146 +2241,389 @@ function modal(html) {
 }
 $("modal").onclose = () => {
   edit = null;
-  if (active) $("cmd").focus();
+  if (active && !walking && !$("modal").open) $("cmd").focus();
 };
 function retry() {
   advice = undoState = null;
+  const race = S.race;
   S = clone(checkpoint);
+  if (race) S.race = race;
   $("modal").close();
   log("↻ Restored this task.");
   refresh(true);
 }
-function complete() {
-  advice = undoState = null;
-  let ch = S.ch;
-  S.step++;
-  if (!lesson()) {
-    S.ch++;
-    S.step = 1;
-  }
-  checkpoint = clone(S);
-  villageSound.chime(ch !== S.ch);
-  log("✦ Spell mastered!");
-  if (ch !== S.ch) {
-    chapterStart = clone(S);
-    let msg = [
-      "",
-      "The gates are open!",
-      "Woohoo! I’m out! I’m Tux, your penguin familiar! Come on, let’s build something together!",
-      "The workshop is yours.",
-      "Prove your skills without hints.",
-      "Mage rank earned! Your sudo seal is lifted.",
-      "Pass the council trial to unlock login shells.",
-      "Archmage rank earned! You can now use su and sudo -i.",
-      "Linus challenges you to restore both villages.",
-      "You outplayed Linus and surpassed the Sysadmin. Both villages are alight!",
-    ][S.ch];
-    modal(
-      "<small>✦ " +
-        rank() +
-        "</small><h2>" +
-        (chapters[S.ch]?.[0] || "Keeper of Shellwood") +
-        "</h2><p>" +
-        msg +
-        '</p><button class="gold" onclick="$(\'modal\').close()">Continue ➜</button>',
-    );
-    if (S.ch === 2) villageSound.speak("tux-arrives");
-    if (S.ch === 8) villageSound.speak("challenge");
-    if (S.ch === 9) villageSound.speak("victory");
-  } else notify("✦ Spell mastered");
-}
-const commands =
-  "pwd whoami cd ls type file mkdir touch cp mv rm rmdir echo head tail cat less nano vim sudo su exit useradd groupadd usermod chmod chgrp chown id systemctl journalctl ip getent ping sha256sum ssh-keygen ssh-copy-id ssh".split(
+const level = () => levels[S.ch] ?? 12;
+const rank = () =>
+  S.ch >= chapters.length
+    ? "Sysadmin"
+    : level() >= 9
+      ? "Archmage"
+      : level() >= 6
+        ? "Mage"
+        : "Neophyte";
+function seedTown(h, name, remote) {
+  const put = (
+    p,
+    text = null,
+    mode = text === null ? "755" : "644",
+    owner = "root",
+  ) => (h.fs[p] = { text, mode, owner, group: owner });
+  for (const d of "boot dev proc proc/1 sys sys/class run mnt opt media bin sbin lib usr/sbin usr/share usr/local var/tmp etc/skel etc/cron.d".split(
     " ",
-  );
+  ))
+    put("/" + d);
+  for (const f of [
+    "boot/vmlinuz",
+    "dev/null",
+    "dev/vda",
+    "proc/cpuinfo",
+    "var/log/messages",
+    "usr/sbin/nologin",
+    "etc/passwd",
+    "etc/group",
+    "etc/hosts",
+    "run/lantern.pid",
+    "usr/share/README",
+  ])
+    put("/" + f, "Village system record\n");
+  for (const c of commands)
+    if (!"cd exit jobs bg fg umask type -i tree".split(" ").includes(c))
+      put("/usr/bin/" + c, "Program " + c + "\n", "755");
+  put("/srv/banner", "Welcome to the festival\n");
+  h.fs["/srv/banner"].label = "user_tmp_t";
+  put("/etc/hosts", "127.0.0.1 localhost\n192.0.2.20 pine\n");
+  put("/var/log/messages", "Boot complete\nLantern off\n");
+  const cottage = "/home/" + name;
+  if (!remote) {
+    put(
+      cottage + "/festival.txt",
+      "10:00 Iris sells apples\n08:00 Rowan opens gates\n14:00 Pip reads stories\n12:00 Iris serves lunch\n15:00 Rowan checks stalls\n09:00 Pip posts maps\n",
+      "644",
+      name,
+    );
+    put(cottage + "/sample.img", "SW01".repeat(512), "644", name);
+  }
+  h.fs["/tmp"].mode = "777";
+  h.groups.push("wheel");
+  h.nologin = [];
+  h.credential = {};
+  h.age = {};
+  h.mask = "022";
+  h.installed = [];
+  h.jobs = [];
+  h.pid = 300;
+  h.uid = 1002;
+  h.ino = 1000;
+  h.day = 1;
+  return h;
+}
+function physical(v, last = true) {
+  const fs = host().fs;
+  for (let i = 0; i < 24; i++) {
+    const parts = v.split("/").slice(1);
+    let done = true,
+      p = "";
+    for (let j = 0; j < parts.length - (last ? 0 : 1); j++) {
+      p += "/" + parts[j];
+      const link = fs[p]?.link;
+      if (link !== undefined) {
+        v = path(
+          (link.startsWith("/") ? link : parent(p) + "/" + link) +
+            "/" +
+            parts.slice(j + 1).join("/"),
+        );
+        done = false;
+        break;
+      }
+    }
+    if (done) return v;
+  }
+  fail("Too many symbolic links.");
+}
+function contents(h) {
+  const users = Object.keys(h.users);
+  h.fs["/etc/passwd"].text =
+    users
+      .map((v, i) =>
+        [
+          v,
+          "x",
+          i ? 999 + i : 0,
+          i ? 999 + i : 0,
+          v,
+          h.nologin.includes(v) ? "/nonexistent" : home(v),
+          h.nologin.includes(v) ? "/usr/sbin/nologin" : "/bin/bash",
+        ].join(":"),
+      )
+      .join("\n") + "\n";
+  h.fs["/etc/group"].text =
+    h.groups
+      .map(
+        (g, i) =>
+          g +
+          ":x:" +
+          (users.includes(g)
+            ? users.indexOf(g)
+              ? 999 + users.indexOf(g)
+              : 0
+            : 2000 + i) +
+          ":" +
+          users.filter((v) => v !== g && h.users[v].includes(g)).join(","),
+      )
+      .join("\n") + "\n";
+}
+function sameLinks(h) {
+  const ids = new Map();
+  for (const [k, f] of Object.entries(h.fs))
+    if (f.id) {
+      if (ids.has(f.id)) h.fs[k] = ids.get(f.id);
+      else ids.set(f.id, f);
+    }
+}
+function modeFor(old, mode, isDir = false) {
+  if (/^[0-7]{3,4}$/.test(mode)) return mode.slice(-3);
+  let bits = [...old].map(Number);
+  for (const rule of mode.split(",")) {
+    const m = rule.match(/^([ugoa]*)([+=-])([rwxX]*)$/);
+    if (!m) fail("Use octal digits or a symbolic mode like u+x.");
+    const [, who, op, rights] = m;
+    let n =
+      (rights.includes("r") ? 4 : 0) |
+      (rights.includes("w") ? 2 : 0) |
+      (rights.includes("x") ||
+      (rights.includes("X") && (isDir || bits.some((b) => b & 1)))
+        ? 1
+        : 0);
+    bits = bits.map((b, i) =>
+      !who || who.includes("a") || who.includes("ugo"[i])
+        ? op === "="
+          ? n
+          : op === "+"
+            ? b | n
+            : b & ~n
+        : b,
+    );
+  }
+  return bits.join("");
+}
+function splitShell(line) {
+  let words = [],
+    token = "",
+    q = "",
+    has = false;
+  const push = () => {
+    if (has) words.push(token);
+    token = "";
+    has = false;
+  };
+  for (let i = 0; i < line.length; i++) {
+    const x = line[i];
+    if (x === "\\" && q !== "'" && i + 1 < line.length) {
+      token += line[++i];
+      has = true;
+    } else if (q) {
+      if (x === q) q = "";
+      else token += x;
+    } else if (x === '"' || x === "'") {
+      q = x;
+      has = true;
+    } else if (/\s/.test(x)) push();
+    else if ("><|".includes(x)) {
+      push();
+      words.push(x === ">" && line[i + 1] === ">" ? (i++, ">>") : x);
+    } else {
+      has = true;
+      token += x;
+    }
+  }
+  if (q) fail("Close the quotation mark.");
+  push();
+  return words;
+}
+const commandList =
+  "pwd whoami cd ls type file mkdir touch cp mv rm rmdir echo head tail cat less nano vim sudo su exit useradd groupadd usermod chmod chgrp chown id systemctl journalctl ip getent ping sha256sum ssh-keygen ssh-copy-id ssh ln readlink stat tar more sort uniq wc cut tr tee grep find which whereis groups umask passwd chage ps jobs sleep kill top bg fg dnf lspci lsmod lsblk modprobe mount umount du df dd restorecon getenforce sestatus bash date crontab tree";
+const commands = commandList.split(" ");
+Object.assign(unlocks, { getent: 6, tree: 8, "-i": 9 });
 function parse(line) {
-  let words = (line.match(/"[^"]*"|'[^']*'|>>|>|[^\s"'>]+/g) || []).map((w) =>
-      /^["']/.test(w) ? w.slice(1, -1) : w,
-    ),
-    idx = words.findIndex((v) => v === ">" || v === ">>"),
+  let words = splitShell(line),
     red = "",
-    dest = "";
-  if (idx >= 0) {
-    if (idx !== words.length - 2) fail("Expected one output file.");
-    red = words[idx];
-    dest = path(words[idx + 1]);
-    words.length = idx;
+    dest = "",
+    input = "",
+    pipe = [];
+  const ix = words.indexOf("|");
+  if (ix !== -1) {
+    pipe = words.splice(ix);
+    pipe.shift();
+    if (!pipe.length) fail("Put a command after the pipe.");
+  }
+  for (let i = 0; i < words.length;) {
+    if ([">", ">>", "<"].includes(words[i])) {
+      const [r, v] = words.splice(i, 2);
+      if (!v) fail("Expected a file name.");
+      if (r === "<") input = path(v);
+      else {
+        red = r;
+        dest = path(v);
+      }
+    } else i++;
+  }
+  if (pipe.length) {
+    const i = pipe.findIndex((v) => [">", ">>"].includes(v));
+    if (i >= 0) {
+      red = pipe[i];
+      if (!pipe[i + 1]) fail("Missing output file");
+      dest = path(pipe[i + 1]);
+      pipe.splice(i);
+    }
   }
   let sudo = words[0] === "sudo";
   if (sudo) words.shift();
-  if (sudo && words[0] === "-iu" && words.length === 2)
-    words = ["su", "-", words[1]];
-  if (sudo && words[0] === "-i" && words[1] === "-u" && words.length === 3)
+  if (sudo && words[0] === "-iu") words = ["su", "-", words[1]];
+  if (sudo && words[0] === "-i" && words[1] === "-u")
     words = ["su", "-", words[2]];
-  let cmd = words.shift(),
+  let cmd = words.shift() || "",
     a = words,
-    flags = "";
-  let parents = false;
+    flags = "",
+    parents = false;
+  if (/^cd[.~/]/.test(cmd))
+    fail("Put a space after cd. Try cd " + cmd.slice(2));
+  if (cmd === "vi") cmd = "vim";
+  if (cmd === "ip" && ["a", "address"].includes(a[0])) a[0] = "addr";
+  if (cmd === "ip" && a[0] === "r") a[0] = "route";
+  if (cmd === "passwd" && a[0] === "--status") a[0] = "-S";
+  if (cmd === "dnf") a = a.filter((x) => x !== "-y");
+  if (cmd === "useradd")
+    a = a.map((x) => (x === "/sbin/nologin" ? "/usr/sbin/nologin" : x));
+  if (cmd === "find" && (!a.length || a[0].startsWith("-"))) a.unshift(".");
+  if (cmd === "usermod" && a[0] === "-a" && a[1] === "-G")
+    a.splice(0, 2, "-aG");
+  if (cmd === "usermod" && a[0] === "-Ga") a[0] = "-aG";
+  if (cmd === "useradd")
+    a = a.map((v) =>
+      v === "--create-home"
+        ? "-m"
+        : v === "--system"
+          ? "-r"
+          : v === "--shell"
+            ? "-s"
+            : v,
+    );
   if (cmd === "mkdir" && ["-p", "--parents"].includes(a[0])) {
     parents = true;
     a.shift();
   }
   if (["head", "tail"].includes(cmd) && /^-n?\d+$/.test(a[0]))
     a.splice(0, 1, "-n", a[0].replace(/^-n?/, ""));
-  if (cmd === "ls") {
-    a = a.map((v) => (v === "--all" ? "-a" : v === "--almost-all" ? "-A" : v));
-    for (let v of a) if (v.startsWith("-")) flags += v.slice(1);
-    a = a.filter((v) => !v.startsWith("-"));
+  if (cmd === "cut")
+    a = a.flatMap((v) =>
+      /^-[df].+/.test(v) ? [v.slice(0, 2), v.slice(2)] : [v],
+    );
+  if (["ls", "grep", "ln", "wc", "sort"].includes(cmd)) {
+    const opts = {
+      "--all": "-a",
+      "--almost-all": "-A",
+      "--directory": "-d",
+      "--inode": "-i",
+      "--symbolic": "-s",
+      "--ignore-case": "-i",
+      "--line-number": "-n",
+      "--count": "-c",
+      "--lines": "-l",
+      "--words": "-w",
+      "--recursive": "-r",
+    };
+    a = a
+      .map((v) => opts[v] || v)
+      .filter((v) => {
+        if (v.startsWith("-") && v !== "-") {
+          flags += v.slice(1);
+          return false;
+        }
+        return true;
+      });
     flags = [...new Set(flags)].sort().join("");
-    flags = flags.replace("h", "");
-    if (/[^alA]/.test(flags) || a.length > 1) fail("Try ls [-la] [path].");
+    if (cmd === "ls" && /[^alAdhiZF1r]/.test(flags))
+      fail("Try ls with -l -a -A -d -i -h -Z -F -r.");
   }
+  if (cmd === "tar") {
+    let spec = (a.shift() || "").replace(/^-/, "");
+    while (!spec.includes("f") && a[0]?.startsWith("-"))
+      spec += a.shift().slice(1);
+    if (!spec.includes("f"))
+      fail("Use tar -cf ARCHIVE PATH or tar -tf ARCHIVE.");
+    flags = [...spec.replace(/[vf]/g, "")].sort().join("");
+  }
+
+  if (cmd === "umask" && a[0]?.length === 4) a[0] = a[0].slice(-3);
+  if (cmd === "kill") {
+    if (a[0] === "-s") a.splice(0, 2, "-" + a[1]);
+    if (!a[0]?.startsWith("-")) a.unshift("-TERM");
+    a[0] =
+      { "-15": "-TERM", "-19": "-STOP", "-18": "-CONT" }[a[0]] ||
+      a[0].replace("SIG", "");
+  }
+  if (["bg", "fg"].includes(cmd) && !a.length) a = ["%+"];
+  if (cmd === "ps" && ["aux", "-aux"].includes(a[0])) a[0] = "-ef";
   let args = [...a];
   if (
-    "mkdir touch cp mv rm rmdir cat less nano vim file sha256sum"
+    "mkdir touch cp mv rm rmdir cat less more nano vim file sha256sum ln readlink stat tar sort wc uniq tree restorecon mount umount crontab"
       .split(" ")
       .includes(cmd)
   )
-    args = a.map(path);
-  if (cmd === "ls") args = [path(a[0])];
+    args = a.map((v) => (v.startsWith("-") ? v : path(v)));
+  if (cmd === "ls") args = a.length ? a.map(path) : [path(".")];
   if (cmd === "cd") {
-    let v = a[0] ?? "~";
+    const v = a[0] ?? "~";
     args = [
-      path(v),
-      v.startsWith("/") ? "absolute" : v.startsWith("~") ? "home" : "relative",
+      v === "-" ? S.prev : path(v),
+      v === "-"
+        ? "previous"
+        : v.startsWith("/")
+          ? "absolute"
+          : v.startsWith("~")
+            ? "home"
+            : "relative",
     ];
   }
-  if (["chmod", "chown", "chgrp", "tail", "head"].includes(cmd) && a.length)
+  if (
+    ["chmod", "chown", "chgrp", "tail", "head", "grep", "cut", "du"].includes(
+      cmd,
+    ) &&
+    a.length
+  )
     args[args.length - 1] = path(a.at(-1));
-  if (["cp", "mv"].includes(cmd) && host().fs[args[1]]?.text === null)
-    args[1] += (args[1] === "/" ? "" : "/") + base(args[0]);
-  return {
-    cmd,
-    sudo,
-    a,
-    red,
-    dest,
-    flags,
-    args,
-    parents,
-  };
+  if (cmd === "chmod" && a.length === 2) {
+    const f = host().fs[path(a[1])];
+    if (f) args[0] = modeFor(f.mode, a[0], f.text === null);
+  }
+  if (cmd === "find" && a.length) args[0] = path(a[0]);
+  if (["mv", "cp", "ln"].includes(cmd) && host().fs[args[1]]?.text === null)
+    args[1] = path(args[1] + "/" + base(args[0]));
+  if (cmd === "bash" && a.length) args[0] = path(a[0]);
+  if (cmd.startsWith("./") || cmd.startsWith("/") || cmd.startsWith("~/"))
+    cmd = path(cmd);
+  if (cmd === "echo") args = [a.join(" ")];
+  if (cmd === "dd")
+    args = a
+      .map((v) => v.replace(/^(if|of)=(.+)$/, (_, k, x) => k + "=" + path(x)))
+      .sort();
+  if (["kill", "bg", "fg"].includes(cmd) && a.length) {
+    const j = jobFor(a.at(-1));
+    if (j) args[args.length - 1] = j.pid;
+  }
+  return { cmd, sudo, a, flags, args, parents, red, dest, input, pipe };
+}
+function jobFor(arg) {
+  const jobs = host().jobs;
+  return ["%", "%%", "%+"].includes(arg)
+    ? jobs.at(-1)
+    : jobs.find((j) => String(j.pid) === arg || "%" + j.id === arg);
 }
 let practice = false;
-// Compare the student's actual destination to the lesson's intended one.
-// Finishing a task from another directory must not relocate later tasks.
 function lessonBase() {
-  const cottage = home(S.name);
-  if (S.ch === 1)
-    return [
-      null,
-      cottage,
-      "/home",
-      "/home",
-      cottage,
-      cottage + "/garden",
-      cottage,
-      "/",
-      "/",
-    ][S.step];
-  if (S.ch === 4 && S.step >= 3 && S.step <= 8) return cottage + "/garden";
-  if (S.ch <= 4 || (S.ch === 8 && S.step <= 3)) return cottage;
-  if (S.ch === 7 && checkpoint.user === S.name) return cottage;
-  return checkpoint.cwd;
+  const at = lesson()?.[3] || "~";
+  if (S.ch === levels.length - 1 && S.step > 3) return checkpoint.cwd;
+  return at === "~" ? home(checkpoint.user) : at.replace(/^~/, home(S.name));
 }
 function targetSpell() {
   const old = S,
@@ -1091,33 +2636,112 @@ function targetSpell() {
   }
 }
 function matches(line) {
-  if (practice || !lesson()) return false;
+  if (practice || !lesson() || /^[?@]/.test(lesson()[1])) return false;
   const actual = parse(line),
-    goal = targetSpell();
+    goal = targetSpell(),
+    c = goal.cmd,
+    eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  function pipeline(tokens) {
+    const result = [];
+    let stage = [];
+    for (const v of [...tokens, "|"]) {
+      if (v === "|") {
+        if (["head", "tail"].includes(stage[0])) {
+          if (stage[1] === "-n") stage.splice(1, 2, "-" + stage[2]);
+          else if (stage[1]) stage[1] = stage[1].replace(/^-n/, "-");
+        }
+        result.push(stage);
+        stage = [];
+      } else stage.push(v);
+    }
+    return result;
+  }
+
   if (
     S.host !== checkpoint.host ||
     S.user !== checkpoint.user ||
-    actual.cmd !== goal.cmd ||
     actual.sudo !== goal.sudo ||
     actual.red !== goal.red ||
-    actual.dest !== goal.dest
+    actual.dest !== goal.dest ||
+    actual.input !== goal.input ||
+    !eq(pipeline(actual.pipe), pipeline(goal.pipe))
   )
     return false;
-  if (actual.cmd === "ls") {
-    const flags = actual.flags.replace("A", "a");
-    if (![...goal.flags].every((f) => flags.includes(f))) return false;
-    if (goal.red && flags !== goal.flags) return false;
-  }
-  if (["touch", "mkdir", "rm", "rmdir"].includes(actual.cmd))
-    return actual.args.includes(goal.args[0]);
   if (
-    actual.cmd === "cd" &&
-    actual.args[1] === "relative" &&
-    S.cwd === actual.args[0]
+    actual.cmd !== c &&
+    !(lesson()[4]?.body && ["vim", "nano"].includes(actual.cmd))
   )
     return false;
-  return JSON.stringify(actual.args) === JSON.stringify(goal.args);
+  if (c === "ls") {
+    const f = actual.flags;
+    if (
+      ![...goal.flags].every((x) => f.includes(x)) ||
+      f.includes("d") !== goal.flags.includes("d") ||
+      (goal.flags.includes("A") && f.includes("a"))
+    )
+      return false;
+    return eq([...actual.args].sort(), [...goal.args].sort());
+  }
+  if (c === "cd") {
+    const kind = goal.args[1],
+      v = goal.a[0];
+    if (v === "-") return actual.a[0] === "-" && S.prev === home() + "/garden";
+    if (actual.args[0] !== goal.args[0]) return false;
+    if (v === ".") return actual.a[0] === "." || actual.a[0] === "./";
+    if (S.ch === 1 || exams.includes(S.ch))
+      return (
+        (actual.args[1] === kind ||
+          (kind === "home" && actual.args[0] === home())) &&
+        (kind !== "relative" || S.cwd === lessonBase())
+      );
+    return true;
+  }
+  if (c === "touch" && goal.args.length > 1)
+    return (
+      goal.args.some((x) => actual.args.includes(x)) &&
+      goal.args.every(
+        (x) =>
+          actual.args.includes(x) || typeof host().fs[x]?.text === "string",
+      )
+    );
+  if (["touch", "mkdir", "rm", "rmdir"].includes(c))
+    return actual.args.includes(goal.args[0]);
+  if (c === "grep" && goal.flags.includes("i") && actual.args[0])
+    actual.args[0] = actual.args[0].toLowerCase();
+  if (c === "ln" && actual.flags === goal.flags && actual.flags.includes("s")) {
+    const target = actual.a[0],
+      file = actual.args[1];
+    if (!target || !file) return false;
+    return (
+      file === goal.args[1] &&
+      path(
+        target.startsWith("/") || target.startsWith("~")
+          ? target
+          : parent(file) + "/" + target,
+      ) === goal.args[0]
+    );
+  }
+  if (c === "sha256sum")
+    return eq([...actual.args].sort(), [...goal.args].sort());
+  if (c === "umask") return eq(actual.args, goal.args);
+  if (c === "passwd" && actual.a[0] === "--status") actual.args[0] = "-S";
+  if (
+    c === "tar" &&
+    goal.flags.includes("x") &&
+    goal.a.includes("-C") &&
+    actual.a.length === 1 &&
+    S.cwd === goal.args.at(-1)
+  )
+    return actual.args[0] === goal.args[0] && actual.flags === goal.flags;
+  if (
+    c === "find" &&
+    actual.args.length > 1 &&
+    goal.args.length === actual.args.length
+  )
+    return eq(actual.args, goal.args);
+  return eq(actual.args, goal.args) && actual.flags === goal.flags;
 }
+
 let advice = null,
   undoState = null;
 const quotePath = (p) => (/^[a-zA-Z0-9_./~-]+$/.test(p) ? p : '"' + p + '"');
@@ -1243,7 +2867,9 @@ function renderCoach() {
 }
 function undoChange() {
   if (!undoState) return;
+  const race = S.race;
   S = undoState;
+  if (race) S.race = race;
   undoState = null;
   advice = null;
   log("↶ Undid the last change in this task.");
@@ -1262,6 +2888,9 @@ function guideError(line, msg) {
       "The root directory / contains the entire village. Use pwd to check where you are.",
       "pwd",
     );
+  if (msg.startsWith("Put a space after cd."))
+    return suggest(msg, msg.slice(msg.indexOf("Try ") + 4));
+  if (msg.includes("unlocks in Level")) return suggest(msg);
   if (/Permission denied|Administrator access|sudo sealed/.test(msg))
     suggest(
       "This area is protected. Check who you are and look at the permissions with ls -l in the parent folder. You can return home with cd ~.",
@@ -1320,7 +2949,7 @@ function guideError(line, msg) {
     );
 }
 function guideSuccess(line, previous) {
-  if (!lesson() || advice) return;
+  if (!lesson() || advice || /^[?@]/.test(lesson()[1])) return;
   const actual = parse(line),
     goal = targetSpell();
   if (
@@ -1339,6 +2968,12 @@ function guideSuccess(line, previous) {
     return;
   }
   if (exams.includes(S.ch)) return;
+  if (goal.cmd === "cd" && goal.a[0] === "-" && S.prev !== home() + "/garden") {
+    suggest(
+      "The dash uses your previous location. Retry this task to restore the move from garden to your cottage.",
+    );
+    return;
+  }
   if (actual.cmd === "cd" && goal.cmd === "cd") {
     const kind = goal.args[1];
     suggest(
@@ -1387,8 +3022,50 @@ function execute(line) {
     q = path(d),
     out = "",
     as = u;
-  if (sudo && S.ch < 5) fail("sudo sealed. Pass the Levels 1–4 trial first.");
-  if (sudo && !users[S.user].includes("sudo") && S.user !== "root")
+  let { pipe, input } = parse(line),
+    raw = null;
+  const gate = (cmd) => {
+    let required = cmd.startsWith("./") ? 11 : (unlocks[cmd] ?? 0);
+    if (required > level())
+      fail(
+        cmd +
+          " unlocks in Level " +
+          required +
+          ". Practice the commands in your lesson first.",
+      );
+  };
+  if (sudo) gate("sudo");
+  gate(c);
+  if ((red || input || pipe.length) && level() < 4)
+    fail("Pipes and redirection unlock in Level 4.");
+  if (c === "__tick" && !clockAction) fail("Use the clock tower.");
+  sameLinks(h);
+  contents(h);
+  if (c.startsWith("/")) {
+    gate("bash");
+    p = path(c);
+    if (
+      !node(p)
+        .mode.split("")
+        .some((x) => Number(x) & 1)
+    )
+      fail("Add execute permission with chmod.");
+    allow(p, 1);
+    a = [c, ...a];
+    c = "bash";
+  }
+  if (c === "getent" && b === "hosts" && level() < 9)
+    fail("Host lookup unlocks in Level 9.");
+  if (c === "ls" && /[i]/.test(flags) && level() < 3)
+    fail("Inodes unlock at Level 3.");
+  if (c === "ls" && flags.includes("Z") && level() < 9)
+    fail("Labels unlock at Level 9.");
+
+  if (
+    sudo &&
+    !users[S.user].some((g) => ["sudo", "wheel"].includes(g)) &&
+    S.user !== "root"
+  )
     fail("This user is not in sudoers.");
   function need(n) {
     if (a.length !== n)
@@ -1426,17 +3103,24 @@ function execute(line) {
     }
   }
   function read(v) {
+    v = physical(v);
     traverse(v);
     allow(v, 4);
     if (node(v).text === null) fail("Is a directory");
     return fs[v].text;
   }
   function write(v, text, append = false) {
+    v = physical(v);
+    if (text && text.length > 50000) fail("Practice file limit reached.");
     traverse(v);
     if (fs[v]) {
       if (fs[v].text === null || text === null)
         fail("Directory or name already exists");
       allow(v, 2);
+      if (!append || text) {
+        delete fs[v].archive;
+        delete fs[v].z;
+      }
       fs[v].text = (append ? fs[v].text : "") + text;
     } else {
       dir(parent(v), 2);
@@ -1444,36 +3128,296 @@ function execute(line) {
         text,
         owner: as,
         group: as,
-        mode: text === null ? "755" : "644",
+        mode: ((text === null ? 511 : 438) & ~parseInt(h.mask, 8))
+          .toString(8)
+          .padStart(3, "0"),
       };
     }
   }
   function login(user, where = S.host) {
     if (S.stack.length >= 10) fail("Use exit before opening more shells.");
     if (!Object.hasOwn(S[where].users, user)) fail("Unknown resident");
-    S.stack.push([S.user, S.cwd, S.host]);
+    if (S[where].nologin.includes(user))
+      fail("Service accounts cannot log in.");
+    S.stack.push([S.user, S.cwd, S.host, S.prev]);
+    delete S.prev;
     S.user = user;
     S.cwd = home(user);
     S.host = where;
     out = "Welcome, " + user + "@" + where;
   }
+  function textLines(s) {
+    return s ? s.replace(/\n$/, "").split("\n") : [];
+  }
+  function filter(name, parts, opts, stream) {
+    const t = [...parts];
+    let n = 10;
+    if (name === "head" || name === "tail") {
+      if (t[0] === "-n") {
+        t.shift();
+        n = Number(t.shift());
+      } else if (/^-n?\d+$/.test(t[0]))
+        n = Number(t.shift().replace(/^-n?/, ""));
+      if (!Number.isInteger(n) || n < 0) fail("Use a nonnegative line count.");
+    }
+    if (name === "tee") {
+      for (let x of t) write(path(x), stream, opts.includes("a"));
+      return stream;
+    }
+    const pattern = name === "grep" ? t.shift() : null;
+    let delim = "\t",
+      field = 1;
+    if (name === "cut")
+      while (t[0]?.startsWith("-")) {
+        const k = t.shift();
+        if (k === "-d") delim = t.shift();
+        else if (k === "-f") field = Number(t.shift());
+        else fail('Use cut -d " " -f 2 FILE');
+      }
+    if (name === "tr") {
+      if (t.length !== 2 || stream == null) fail("Pipe input into tr a-z A-Z.");
+      if (t[0] === "a-z" && t[1] === "A-Z") return stream.toUpperCase();
+      if (t[0] === "A-Z" && t[1] === "a-z") return stream.toLowerCase();
+      return stream.split(t[0]).join(t[1]);
+    }
+    if (stream == null && !t.length)
+      fail("Name a file or pipe text into " + name + ".");
+    const files = t.length ? t.map((v) => [v, read(path(v))]) : [["", stream]];
+    if (name === "wc")
+      return (
+        files
+          .map(([v, s]) =>
+            [
+              ...["l", "w", "c"]
+                .filter((k) => !opts || opts.includes(k))
+                .map((k) =>
+                  k === "l"
+                    ? s.split("\n").length - 1
+                    : k === "w"
+                      ? (s.match(/\S+/g) || []).length
+                      : new TextEncoder().encode(s).length,
+                ),
+              v,
+            ]
+              .join(" ")
+              .trim(),
+          )
+          .join("\n") + "\n"
+      );
+    const src = files.map((f) => f[1]).join("");
+    if (name === "cat") return src;
+    let rows = textLines(src);
+    if (name === "head") rows = rows.slice(0, n);
+    else if (name === "tail") rows = n ? rows.slice(-n) : [];
+    else if (name === "sort") {
+      rows.sort(
+        opts.includes("n")
+          ? (a, b) => parseFloat(a) - parseFloat(b)
+          : undefined,
+      );
+      if (opts.includes("r")) rows.reverse();
+      if (opts.includes("u")) rows = [...new Set(rows)];
+    } else if (name === "uniq")
+      rows = rows.filter((v, i) => !i || v !== rows[i - 1]);
+    else if (name === "cut")
+      rows = rows.map((v) => v.split(delim)[field - 1] ?? "");
+    else if (name === "grep") {
+      if (pattern === undefined) fail("Use grep PATTERN FILE.");
+      const norm = (v) => (opts.includes("i") ? v.toLowerCase() : v);
+      let pat = norm(pattern),
+        start = pat.startsWith("^"),
+        end = pat.endsWith("$");
+      pat = pat.replace(/^\^|\$$/g, "");
+      rows = files.flatMap(([v, s]) => {
+        const hits = textLines(s).flatMap((x, i) => {
+          let y = norm(x),
+            match =
+              start && end
+                ? y === pat
+                : start
+                  ? y.startsWith(pat)
+                  : end
+                    ? y.endsWith(pat)
+                    : y.includes(pat);
+          return match !== opts.includes("v")
+            ? [
+                (files.length > 1 ? v + ":" : "") +
+                  (opts.includes("n") ? i + 1 + ":" : "") +
+                  x,
+              ]
+            : [];
+        });
+        return opts.includes("c")
+          ? [(files.length > 1 ? v + ":" : "") + hits.length]
+          : hits;
+      });
+    } else
+      fail("Pipe to cat, grep, sort, uniq, wc, cut, tr, tee, head or tail.");
+    return rows.length ? rows.join("\n") + "\n" : "";
+  }
+  function script(file, argv) {
+    const lines = read(file)
+      .split("\n")
+      .map((x) => x.trim())
+      .filter((x) => x && !x.startsWith("#"));
+    const vars = Object.create(null);
+    argv.forEach((v, i) => (vars[i + 1] = v));
+    const expand = (x) => x.replace(/\$\{?(\w+)\}?/g, (_, k) => vars[k] ?? "");
+    let budget = 250;
+    function block(rows, depth) {
+      if (depth > 4) fail("Keep loops to four levels.");
+      let result = "";
+      for (let i = 0; i < rows.length; i++) {
+        if (--budget < 0 || result.length > 24000)
+          fail("Practice script limit reached.");
+        const line = rows[i],
+          assign = line.match(/^([a-zA-Z_]\w*)=(.*)$/);
+        if (assign) {
+          vars[assign[1]] = expand(splitShell(assign[2]).join(" "));
+          continue;
+        }
+        const forMatch = line.match(/^for (\w+) in (.+?)(?:;\s*do)?$/);
+        const test = line.match(/^if \[ -([fd]) (.+?) \](?:;\s*then)?$/);
+        if (forMatch || test) {
+          const end = forMatch ? "done" : "fi",
+            j = rows.indexOf(end, i + 1);
+          if (j === -1) fail("Missing " + end);
+          const body = rows
+            .slice(i + 1, j)
+            .filter((x) => !["then", "do"].includes(x));
+          if (forMatch)
+            for (const v of splitShell(expand(forMatch[2]))) {
+              vars[forMatch[1]] = v;
+              result += block(body, depth + 1);
+            }
+          else {
+            const entry = fs[path(splitShell(expand(test[2]))[0])];
+            if (entry && (entry.text === null) === (test[1] === "d"))
+              result += block(body, depth + 1);
+          }
+          i = j;
+          continue;
+        }
+        const [name, ...vals] = splitShell(line).map(expand);
+        if (name === "echo") result += vals.join(" ") + "\n";
+        else if (name === "pwd") result += S.cwd + "\n";
+        else if (name === "date") result += "Day " + h.day + " 08:00\n";
+        else if (name === "ls") {
+          const place = path(vals[0]);
+          traverse(place);
+          dir(place);
+          allow(place, 4);
+          result +=
+            Object.keys(fs)
+              .filter(
+                (x) =>
+                  x !== "/" && parent(x) === place && !base(x).startsWith("."),
+              )
+              .map(base)
+              .sort()
+              .join("\n") + "\n";
+        } else if (
+          ["cat", "grep", "wc", "sort", "head", "tail"].includes(name)
+        ) {
+          let opts = "";
+          if (["grep", "wc", "sort"].includes(name))
+            while (vals[0]?.startsWith("-")) opts += vals.shift().slice(1);
+          result += filter(name, vals, opts, null);
+        } else fail("Unsupported script line: " + line);
+      }
+      return result;
+    }
+    return block(lines, 0);
+  }
+  function listing(v, shown) {
+    traverse(v);
+    const f = node(v);
+    let entries = [[v, shown]];
+    if (f.text === null && !flags.includes("d")) {
+      allow(v, 4);
+      entries = Object.keys(fs)
+        .filter(
+          (k) =>
+            k !== "/" &&
+            parent(k) === v &&
+            (/[aA]/.test(flags) || !base(k).startsWith(".")),
+        )
+        .sort()
+        .map((k) => [k, base(k)]);
+      if (flags.includes("a")) entries.unshift([v, "."], [parent(v), ".."]);
+    }
+    if (flags.includes("r")) entries.reverse();
+    return entries
+      .map(([k, label]) => {
+        const g = node(k),
+          inode = g.id || Object.keys(fs).indexOf(k) + 1,
+          links = g.id
+            ? Object.values(fs).filter((x) => x.id === g.id).length
+            : g.text === null
+              ? 2 +
+                Object.keys(fs).filter(
+                  (x) => x !== "/" && parent(x) === k && fs[x].text === null,
+                ).length
+              : 1;
+        return (
+          (flags.includes("i") ? inode + " " : "") +
+          (flags.includes("l")
+            ? (g.link ? "l" : g.text === null ? "d" : "-") +
+              [...g.mode]
+                .map(
+                  (n) =>
+                    ["---", "--x", "-w-", "-wx", "r--", "r-x", "rw-", "rwx"][n],
+                )
+                .join("") +
+              " " +
+              links +
+              " " +
+              g.owner +
+              " " +
+              g.group +
+              " " +
+              (g.text === null
+                ? 4096
+                : new TextEncoder().encode(g.text).length) +
+              " "
+            : "") +
+          (flags.includes("Z")
+            ? "system_u:object_r:" + (g.label || "default_t") + ":s0 "
+            : "") +
+          label +
+          (flags.includes("l") && g.link
+            ? " -> " + g.link
+            : g.text === null && flags.includes("F")
+              ? "/"
+              : "")
+        );
+      })
+      .join(flags.includes("l") || flags.includes("1") ? "\n" : "  ");
+  }
+
   if (
-    red &&
+    (red || pipe.length) &&
+    !"ls pwd whoami cat head tail echo id type file sha256sum bash grep find sort wc cut tr uniq tee ps jobs date tree"
+      .split(" ")
+      .includes(c)
+  )
+    fail("Redirect a text-producing command.");
+  if (
+    input &&
     ![
-      "ls",
-      "pwd",
-      "whoami",
+      "sort",
+      "wc",
       "cat",
       "head",
       "tail",
-      "echo",
-      "id",
-      "type",
-      "file",
-      "sha256sum",
+      "grep",
+      "tr",
+      "uniq",
+      "cut",
     ].includes(c)
   )
-    fail("Redirect a text-producing command.");
+    fail("Use input redirection with a text filter.");
+
   switch (c) {
     case "pwd":
       need(0);
@@ -1494,61 +3438,466 @@ function execute(line) {
       break;
     case "cd":
       if (sudo || a.length > 1) fail("Use cd [directory]");
-      p = b ? p : home();
-      traverse(p);
-      dir(p);
+      p = b === "-" ? S.prev : b ? p : home();
+      if (!p) fail("No previous directory yet.");
+      if (level() < 2 && p !== "/" && p !== "/home" && !p.startsWith(home()))
+        fail("That district opens in Level 2.");
+      traverse(physical(p));
+      dir(physical(p));
+      S.prev = S.cwd;
       S.cwd = p;
+      if (b === "-") out = p;
       break;
-    case "ls": {
-      traverse(p);
-      let f = node(p),
-        list = [base(p)];
-      if (f.text === null) {
-        allow(p, 4);
-        list = Object.keys(fs)
-          .filter((k) => k !== "/" && parent(k) === p)
-          .map(base)
-          .sort();
-        list = flags.includes("a")
-          ? [".", "..", ...list]
-          : flags.includes("A")
-            ? list
-            : list.filter((v) => v[0] !== ".");
+    case "ls":
+      out = (a.length ? a : ["."])
+        .map((v) => listing(physical(path(v), v.endsWith("/")), v))
+        .join("\n");
+      break;
+    case "ln": {
+      need(2);
+      p = physical(p, false);
+      q = physical(q, false);
+      if (fs[q]?.text === null) q = path(q + "/" + base(p));
+      traverse(q);
+      dir(parent(q), 2);
+      if (fs[q]) fail("Destination already exists.");
+      if (flags.includes("s"))
+        fs[q] = {
+          text: b,
+          owner: u,
+          group: u,
+          mode: "777",
+          link: b.startsWith("~") ? path(b) : b,
+        };
+      else {
+        traverse(p);
+        if (node(p).text === null) fail("Use ln -s for a directory.");
+        if (fs[p].owner !== u) allow(p, 2);
+        fs[p].id ??= ++h.ino;
+        fs[q] = fs[p];
       }
-      out = list
-        .map((v) => {
-          let g = f.text === null ? node(path(p + "/" + v)) : f;
-          return (
-            (flags.includes("l")
-              ? (g.text === null ? "d" : "-") +
-                [...g.mode]
-                  .map(
-                    (n) =>
-                      ["---", "--x", "-w-", "-wx", "r--", "r-x", "rw-", "rwx"][
-                        n
-                      ],
-                  )
-                  .join("") +
-                " " +
-                g.owner +
-                " " +
-                g.group +
-                " "
-              : "") +
-            v +
-            (g.text === null ? "/" : "")
-          );
-        })
-        .join(flags.includes("l") ? "\n" : "  ");
       break;
     }
+    case "readlink":
+      need(1);
+      traverse(p);
+      out = node(p).link || fail("That name is not a symbolic link.");
+      break;
+    case "stat":
+      need(1);
+      traverse(p);
+      out =
+        b +
+        "  mode " +
+        node(p).mode +
+        "  inode " +
+        (fs[p].id || Object.keys(fs).indexOf(p) + 1) +
+        "  links " +
+        Object.values(fs).filter((x) => x === fs[p]).length;
+      break;
+    case "tar": {
+      if (!b) fail("Name an archive.");
+      if (flags.includes("c")) {
+        if (a.length < 2) fail("Choose files to archive.");
+        const entries = [];
+        for (const name of a.slice(1)) {
+          const src = path(name);
+          traverse(src);
+          node(src);
+          for (const k of [src, ...belongings(src)]) {
+            traverse(k);
+            allow(k, 4);
+            const f = fs[k];
+            if (f.archive) fail("Nested archives are outside this lesson.");
+            entries.push([
+              base(src) + k.slice(src.length),
+              f.text,
+              f.mode,
+              f.link || null,
+            ]);
+          }
+        }
+        write(p, "[archive]\n");
+        fs[p].archive = entries;
+        fs[p].z = flags.includes("z");
+      } else {
+        read(p);
+        const archive = fs[p].archive;
+        if (!archive) fail("Choose a village tar archive.");
+        if (flags.includes("t")) out = archive.map((r) => r[0]).join("\n");
+        else if (flags.includes("x")) {
+          const folder = path(d === "-C" ? e : ".");
+          traverse(folder);
+          dir(folder, 2);
+          for (const [name, txt, mode, link] of archive) {
+            const k = path(folder + "/" + name);
+            if (folder !== "/" && !k.startsWith(folder + "/"))
+              fail("Invalid archive entry");
+            if (fs[k])
+              fail(
+                "Destination already exists. Choose a fresh restore directory.",
+              );
+            write(k, txt);
+            fs[k].mode = mode;
+            if (link) fs[k].link = link;
+          }
+        } else fail("Use c, t or x with tar.");
+      }
+      break;
+    }
+    case "sort":
+    case "wc":
+    case "uniq":
+    case "grep":
+    case "cut":
+    case "tr":
+    case "tee":
+    case "head":
+    case "tail":
+    case "cat": {
+      if (c === "grep" && flags.includes("r")) {
+        const from = path(d);
+        traverse(from);
+        dir(from);
+        a = [
+          b,
+          ...belongings(from).filter((k) => fs[k].text !== null && !fs[k].link),
+        ];
+      }
+      raw = filter(c, a, flags, input ? read(input) : null);
+      break;
+    }
+    case "find":
+    case "tree": {
+      if (c === "tree" && !h.installed.includes("tree"))
+        fail("Install tree from the depot first.");
+      const list = [...a],
+        start = list[0] && !list[0].startsWith("-") ? list.shift() : ".",
+        from = path(start);
+      traverse(from);
+      node(from);
+      let found = [from, ...belongings(from)].sort();
+      for (let i = 0; i < list.length; i += 2) {
+        const value = list[i + 1];
+        if (!value) fail("Supply a test value.");
+        if (list[i] === "-type")
+          found = found.filter(
+            (k) =>
+              (fs[k].link ? "l" : fs[k].text === null ? "d" : "f") === value,
+          );
+        else if (["-name", "-iname"].includes(list[i])) {
+          const lower = (v) => (list[i] === "-iname" ? v.toLowerCase() : v);
+          const parts = lower(value).split("*");
+          found = found.filter((k) => {
+            let s = lower(base(k));
+            if (parts.length === 1) return s === parts[0];
+            if (!s.startsWith(parts[0]) || !s.endsWith(parts.at(-1)))
+              return false;
+            let index = parts[0].length;
+            for (const bit of parts.slice(1, -1)) {
+              let j = s.indexOf(bit, index);
+              if (j < 0) return false;
+              index = j + bit.length;
+            }
+            return true;
+          });
+        } else fail("Use -type, -name or -iname.");
+      }
+      out = found
+        .filter((k) => {
+          try {
+            traverse(k);
+            return true;
+          } catch {
+            return false;
+          }
+        })
+        .map((k) =>
+          c === "tree"
+            ? "  ".repeat(k.split("/").length - from.split("/").length) +
+              "└ " +
+              base(k)
+            : start.replace(/\/$/, "") + k.slice(from.length),
+        )
+        .join("\n");
+      if (from === "/" && c === "find")
+        out = found
+          .filter((k) => {
+            try {
+              traverse(k);
+              return true;
+            } catch {
+              return false;
+            }
+          })
+          .join("\n");
+      break;
+    }
+    case "which":
+    case "whereis":
+      need(1);
+      out =
+        (c === "whereis" ? b + ": " : "") +
+        (fs["/usr/bin/" + b] ? "/usr/bin/" + b : "not found");
+      break;
+    case "umask":
+      if (!b) out = "0" + h.mask;
+      else if (/^[0-7]{3}$/.test(b)) h.mask = b;
+      else fail("Use a three-digit octal mask.");
+      break;
+    case "groups": {
+      const user = b || u;
+      if (!Object.hasOwn(users, user)) fail("Unknown user");
+      out = users[user].join(" ");
+      break;
+    }
+    case "passwd":
+    case "chage": {
+      admin();
+      const user = a.at(-1) || u;
+      if (!Object.hasOwn(users, user))
+        fail("Choose a village account. Never enter a real password.");
+      if (c === "chage") {
+        if (b === "-M" && /^\d+$/.test(d)) h.age[user] = d;
+        else if (b === "-l") out = "Maximum days: " + (h.age[user] || 99999);
+        else fail("Use chage -l USER or -M DAYS USER");
+      } else if (b === "-S" || b === "--status")
+        out =
+          user +
+          " " +
+          (h.credential[user] || "L") +
+          " • virtual password status";
+      else if (b === "-l") h.credential[user] = "L";
+      else if (b === "-u" || a.length <= 1) {
+        h.credential[user] = "P";
+        out = "Practice credential active. No secret stored.";
+      } else fail("Use passwd USER or -S, -l, -u.");
+      break;
+    }
+    case "ps":
+    case "top":
+    case "jobs": {
+      let rows = h.jobs.map(
+        (j) =>
+          j.pid +
+          "  101  " +
+          j.state +
+          "  sleep " +
+          j.seconds +
+          " [" +
+          j.id +
+          "]",
+      );
+      out =
+        c === "jobs"
+          ? rows.join("\n") || "No active jobs"
+          : [
+              ...(c === "top"
+                ? ["Village process snapshot • day " + h.day]
+                : []),
+              "PID  PPID  STAT  COMMAND",
+              "1    0     S     systemd",
+              "101  1     S     bash",
+              ...(h.running ? ["120  1     S     " + h.service + "d"] : []),
+              ...rows,
+              "222  101   R     " + c,
+            ].join("\n");
+      break;
+    }
+    case "sleep":
+      if (!/^\d+$/.test(b) || d !== "&")
+        fail("For this lab use sleep SECONDS &");
+      {
+        const j = {
+          pid: ++h.pid,
+          id: (h.jobs.at(-1)?.id || 0) + 1,
+          state: "S",
+          seconds: b,
+          owner: u,
+        };
+        h.jobs.push(j);
+        out = "[" + j.id + "] " + j.pid;
+      }
+      break;
+    case "kill":
+    case "fg":
+    case "bg": {
+      const j = jobFor(a.at(-1));
+      if (!j || j.owner !== u) fail("Use jobs -l to find your practice timer.");
+      if (c === "bg" || b === "-CONT") j.state = "S";
+      else if (b === "-STOP") j.state = "T";
+      else if (c === "fg" || b === "-TERM") {
+        h.jobs.splice(h.jobs.indexOf(j), 1);
+        out =
+          c === "fg"
+            ? "Timer completed in foreground."
+            : "Timer terminated and reaped.";
+      } else fail("Choose STOP, CONT or TERM for a practice timer.");
+      break;
+    }
+    case "dnf": {
+      const catalog = ["tree", "nano-extra", "man-pages"];
+      if (b === "repolist")
+        out = "village-base    Shellwood packages    enabled";
+      else if (b === "search")
+        out = catalog.filter((n) => n.includes(d)).join("\n") || "No matches";
+      else if (b === "list")
+        out = h.installed.join("\n") || "No extra packages";
+      else {
+        admin();
+        const pkg = a.filter((v) => v !== "-y").at(-1);
+        if (!catalog.includes(pkg)) fail("Package unavailable.");
+        if (b === "install") {
+          if (!h.installed.includes(pkg)) h.installed.push(pkg);
+          write("/usr/bin/" + pkg, "Program " + pkg);
+          fs["/usr/bin/" + pkg].mode = "755";
+        } else if (b === "remove") {
+          h.installed = h.installed.filter((x) => x !== pkg);
+          delete fs["/usr/bin/" + pkg];
+        } else fail("Use dnf repolist, search, install, list or remove.");
+        out = "Package transaction complete.";
+      }
+      break;
+    }
+    case "lspci":
+      out =
+        "00:01 Network controller\n00:02 Virtio storage controller" +
+        (h.disk ? " • spare disk attached" : "");
+      break;
+    case "lsmod":
+      out = "Module\nvirtio_net" + (h.driver ? "\nvirtio_blk" : "");
+      break;
+    case "modprobe":
+      admin();
+      if (b !== "virtio_blk" || !h.disk)
+        fail("Attach the spare volume before loading virtio_blk.");
+      h.driver = true;
+      if (!fs["/dev/vdb"]) write("/dev/vdb", "Virtual volume");
+      break;
+    case "lsblk":
+      out =
+        "NAME   SIZE  TYPE  MOUNTPOINT\nvda     8G   disk  /" +
+        (h.driver ? "\nvdb     1G   disk  " + (h.mounted ? "/mnt" : "") : "");
+      break;
+    case "getenforce":
+    case "sestatus":
+      out = "Enforcing";
+      break;
+    case "restorecon":
+      admin();
+      if (p !== "/srv/banner")
+        fail("This exercise has a policy for /srv/banner.");
+      fs[p].label = "httpd_sys_content_t";
+      out = "Restored httpd_sys_content_t";
+      break;
+    case "mount":
+    case "umount": {
+      admin();
+      if (!h.driver) fail("Attach the disk and load its driver.");
+      if (c === "mount") {
+        if (
+          p !== "/dev/vdb" ||
+          q !== "/mnt" ||
+          h.mounted ||
+          belongings("/mnt").length
+        )
+          fail("Use an empty /mnt with the spare /dev/vdb.");
+        Object.assign(fs, h.volume || {});
+        delete h.volume;
+        fs["/mnt"].owner = S.name;
+        h.mounted = true;
+      } else {
+        if (p !== "/mnt" || !h.mounted || S.cwd.startsWith("/mnt"))
+          fail("Leave the mounted directory first.");
+        h.volume = {};
+        for (const k of belongings("/mnt")) {
+          h.volume[k] = fs[k];
+          delete fs[k];
+        }
+        h.mounted = false;
+        fs["/mnt"].owner = "root";
+      }
+      break;
+    }
+    case "df":
+      out =
+        "Filesystem  Size  Mounted on\n/dev/vda    8G    /" +
+        (h.mounted ? "\n/dev/vdb    1G    /mnt" : "");
+      break;
+    case "du": {
+      const f = path(a.at(-1));
+      traverse(f);
+      node(f);
+      out =
+        [f, ...belongings(f)].reduce(
+          (n, k) => n + Math.max(4096, fs[k].text?.length || 0),
+          0,
+        ) /
+          1024 +
+        "K " +
+        f;
+      break;
+    }
+    case "dd": {
+      const opts = Object.fromEntries(a.map((x) => x.split("=")));
+      if (
+        path(opts.if) !== home(S.name) + "/sample.img" ||
+        path(opts.of) !== home(S.name) + "/copy.img" ||
+        fs[path(opts.of)]?.link ||
+        opts.bs !== "512" ||
+        opts.count !== "4"
+      )
+        fail(
+          "Only the two 2 KiB practice images and four 512-byte blocks are available.",
+        );
+      write(path(opts.of), read(path(opts.if)).slice(0, 2048));
+      out = "4+0 records copied • 2048 bytes";
+      break;
+    }
+    case "date":
+      out = "Village day " + h.day + " 08:00";
+      break;
+    case "bash":
+      raw = script(p, a.slice(1));
+      break;
+    case "crontab": {
+      if (b === "-l") out = h.schedule || "No crontab";
+      else if (b === "-r") delete h.schedule;
+      else {
+        const entry = read(p).trim().replace(/\s+/g, " ");
+        if (!/^0 0?8 \* \* \* bash rounds\.sh >> daily\.log$/.test(entry))
+          fail("Schedule the approved report daily at 08:00.");
+        h.schedule = entry;
+      }
+      break;
+    }
+    case "__tick": {
+      if (!clockAction || !h.schedule)
+        fail("Use the clock tower with an installed schedule.");
+      h.day++;
+      h.jobs = [];
+      write(home() + "/daily.log", script(home() + "/rounds.sh", []), true);
+      out = "Day " + h.day + " • 08:00 • report appended";
+      break;
+    }
+
     case "file":
       need(1);
       traverse(p);
       out =
         b +
         ": " +
-        (node(p).text === null ? "directory" : read(p) ? "text" : "empty");
+        (node(p).link
+          ? "symbolic link to " + node(p).link
+          : node(p).archive
+            ? node(p).z
+              ? "gzip compressed archive"
+              : "tar archive"
+            : node(p).text === null
+              ? "directory"
+              : read(p)
+                ? "text"
+                : "empty");
       break;
     case "mkdir":
     case "touch":
@@ -1560,7 +3909,7 @@ function execute(line) {
           "Unsupported option. Use a path, or ./ before a name starting with a dash.",
         );
       for (const name of a) {
-        const v = path(name);
+        const v = physical(path(name), false);
         if (c === "touch") {
           write(v, "", true);
           continue;
@@ -1646,10 +3995,31 @@ function execute(line) {
         }
         break;
       }
+      if (c === "mv" && fs[p]?.link) {
+        traverse(p);
+        traverse(q);
+        dir(parent(p), 2);
+        dir(parent(q), 2);
+        if (fs[q]) fail("Destination already exists");
+        fs[q] = fs[p];
+        delete fs[p];
+        break;
+      }
       let txt = read(p);
       if (p === q) fail("Same file");
       if (c === "mv") dir(parent(p), 2);
+      if (fs[q] && fs[p] === fs[q]) fail("Same file");
+      if (c === "mv" && fs[q]) {
+        traverse(q);
+        dir(parent(q), 2);
+        if (fs[q].text === null) fail("Directory already exists");
+        delete fs[q];
+      }
       write(q, txt);
+      if (fs[p].archive) {
+        fs[q].archive = clone(fs[p].archive);
+        fs[q].z = fs[p].z;
+      }
       if (c === "mv") {
         fs[q] = fs[p];
         delete fs[p];
@@ -1659,31 +4029,18 @@ function execute(line) {
     case "echo":
       out = a.join(" ");
       break;
-    case "cat":
-      need(1);
-      out = read(p).replace(/\n$/, "");
-      break;
+    case "more":
     case "less":
       need(1);
       {
         let t = read(p);
-        modal('<h2>less</h2><pre id="page"></pre><p>Press q to close.</p>');
+        modal(
+          "<h2>" + c + '</h2><pre id="page"></pre><p>Press q to close.</p>',
+        );
         $("page").textContent = t;
       }
       break;
-    case "tail":
-    case "head": {
-      if (a.length !== 1 && (a.length !== 3 || b !== "-n" || !/^\d+$/.test(d)))
-        fail("Use " + c + " -n NUMBER FILE");
-      let lines = read(path(a.at(-1)))
-          .replace(/\n$/, "")
-          .split("\n"),
-        n = e ? Number(d) : 10;
-      out = (
-        c === "head" ? lines.slice(0, n) : lines.slice(-n || lines.length)
-      ).join("\n");
-      break;
-    }
+
     case "nano":
     case "vim": {
       need(1);
@@ -1701,6 +4058,12 @@ function execute(line) {
             : '<button id="wq" class="gold">Save & close</button>'),
       );
       $("filename").textContent = p;
+      if (ok && lesson()?.[4]) {
+        const ref = document.createElement("pre");
+        ref.textContent =
+          lesson()[4].append || (!isBattle() ? lesson()[4].body : lesson()[0]);
+        $("filename").after(ref);
+      }
       let area = $("buffer"),
         mode = vim ? "NORMAL" : "INSERT",
         keys = "";
@@ -1720,20 +4083,86 @@ function execute(line) {
         let val = area.value;
         write(p, val + (val && !val.endsWith("\n") ? "\n" : ""));
         $("modal").close();
-        let word = S.ch === 5 ? "open" : vim ? "moon" : "bloom";
+        const spec = lesson()?.[4] || {},
+          normal = (t) =>
+            t
+              .split("\n")
+              .map((l) => l.trim())
+              .filter(Boolean)
+              .join("\n");
+        const original = checkpoint[checkpoint.host].fs[p]?.text || "";
+        let valid = spec.append
+          ? normal(val).toLowerCase() ===
+            normal(original + "\n" + spec.append).toLowerCase()
+          : spec.body && normal(val) === normal(spec.body);
         if (
           ok &&
-          val.includes(word) &&
-          (!vim || val.includes("bloom")) &&
-          (S.ch !== 5 || val.includes("Council"))
-        )
-          complete();
+          spec.body &&
+          !spec.testScript &&
+          b !== "schedule" &&
+          p !== home() + "/schedule"
+        ) {
+          try {
+            const clean = val.replace(/\$\{(\w+)\}/g, "$$$1");
+            if (p.endsWith("/morning.sh"))
+              valid =
+                /^town=.+/m.test(clean) &&
+                clean.includes("$town") &&
+                script(p, []) ===
+                  "Good morning, Shellwood\n" +
+                    textLines(read(home() + "/bulletin")).length +
+                    " bulletin\n";
+            if (p.endsWith("/welcome.sh"))
+              valid = ["A", "B"].every(
+                (v) =>
+                  script(p, [v]) ===
+                  "Welcome, " +
+                    v +
+                    "\n" +
+                    textLines(read(home() + "/bulletin"))
+                      .slice(0, 2)
+                      .join("\n") +
+                    "\n",
+              );
+            if (p.endsWith("/rounds.sh"))
+              valid =
+                /^for /m.test(clean) &&
+                /^if /m.test(clean) &&
+                script(p, []) ===
+                  roster.map((r) => "Shift for " + r[0] + "\n").join("") +
+                    textLines(read(home() + "/bulletin")).length +
+                    " bulletin\n";
+          } catch {
+            valid = false;
+          }
+        }
+        if (ok && spec.testScript)
+          try {
+            valid =
+              val.startsWith("#!/bin/bash") &&
+              ["Cedar", "Fern"].every(
+                (v) =>
+                  script(p, [v]) ===
+                  "Ready, " +
+                    v +
+                    "\n" +
+                    textLines(read(home() + "/bulletin")).length +
+                    " bulletin\n",
+              );
+          } catch {
+            valid = false;
+          }
+        if (ok && valid) complete();
         else
           log(
             "Saved " +
               p +
-              ". Keep previous text and include the requested word.",
+              ". " +
+              (ok
+                ? "Check the required lines and spelling. Retry task restores your draft."
+                : ""),
           );
+
         refresh();
       }
       edit = true;
@@ -1784,23 +4213,36 @@ function execute(line) {
     case "groupadd": {
       admin();
       let user = c === "useradd";
-      need(user ? 2 : 1);
-      let v = user ? d : b;
-      if (
-        v === "constructor" ||
-        (user && b !== "-m") ||
-        !/^[a-z][a-z0-9_-]{0,15}$/.test(v) ||
-        groups.includes(v)
-      )
-        fail("Check the name and options. Name may already exist.");
+
+      const v = a.at(-1);
+      if (!v || v === "constructor" || !/^[a-z][a-z0-9_-]{0,15}$/.test(v))
+        fail("Check the account or group name.");
+      if (groups.includes(v)) {
+        if (
+          ok &&
+          (!user ||
+            (Object.hasOwn(users, v) &&
+              ((a.includes("-m") && fs[home(v)]) || h.nologin.includes(v))))
+        ) {
+          out = "Already registered. Verified.";
+          break;
+        }
+        fail("Name already exists.");
+      }
       if (user) {
-        write(home(v), null);
+        if (a.includes("-m")) {
+          write(home(v), null);
+          Object.assign(fs[home(v)], { owner: v, group: v, mode: "750" });
+        }
+        if (a.includes("/usr/sbin/nologin") || a.includes("/sbin/nologin"))
+          h.nologin.push(v);
         users[v] = [v];
-        Object.assign(fs[home(v)], { owner: v, group: v, mode: "750" });
       }
       groups.push(v);
+      contents(h);
       break;
     }
+
     case "usermod":
       admin();
       need(3);
@@ -1822,8 +4264,7 @@ function execute(line) {
       let f = node(q);
       if (c === "chown" || f.owner !== u) admin();
       if (c === "chmod") {
-        if (!/^[0-7]{3}$/.test(b)) fail("Use three octal digits");
-        f.mode = b;
+        f.mode = modeFor(f.mode, b, f.text === null);
       } else {
         let [owner, g] = c === "chgrp" ? [f.owner, b] : b.split(":");
         if (
@@ -1862,7 +4303,8 @@ function execute(line) {
       break;
     case "su":
     case "-i":
-      if (S.ch < 7) fail("Login shells unlock at Archmage.");
+      if (level() < 9 || (c === "-i" && !sudo))
+        fail("Login shells require Level 9 and su or sudo -i.");
       if (c === "su" && b === "-" && a.length <= 2) login(d || "root");
       else if (c === "su" && a.length <= 1) {
         let cwd = S.cwd;
@@ -1873,7 +4315,7 @@ function execute(line) {
       break;
     case "exit":
       if (!S.stack.length) fail("Already in the village shell.");
-      [S.user, S.cwd, S.host] = S.stack.pop();
+      [S.user, S.cwd, S.host, S.prev] = S.stack.pop();
       break;
     case "ip":
       if (b !== "addr" && b !== "route") fail("Use ip addr or ip route");
@@ -1883,31 +4325,46 @@ function execute(line) {
           : "default via 192.0.2.1 dev eth0";
       break;
     case "getent":
+      if (b === "group" || b === "passwd") {
+        contents(h);
+        out = fs["/etc/" + b].text
+          .trim()
+          .split("\n")
+          .filter((row) => !d || row.startsWith(d + ":"))
+          .join("\n");
+        if (!out) fail("No entry.");
+        break;
+      }
+
     case "ping":
       if (a.join(" ") !== (c === "ping" ? "-c 1 pine" : "hosts pine"))
         fail("Only the pine lesson is simulated.");
       out = c === "ping" ? "Reply from pine • 1 received" : "192.0.2.20 pine";
       break;
     case "sha256sum":
-      need(1);
-      {
-        let text = read(p);
-        return crypto.subtle
-          .digest("SHA-256", new TextEncoder().encode(text))
-          .then((data) => {
-            out =
-              [...new Uint8Array(data)]
-                .map((v) => v.toString(16).padStart(2, "0"))
-                .join("") +
-              "  " +
-              b;
-            finish();
-          });
-      }
+      if (!a.length) fail("Supply a file");
+      return Promise.all(
+        a.map(async (v) => {
+          const data = await crypto.subtle.digest(
+            "SHA-256",
+            new TextEncoder().encode(read(path(v))),
+          );
+          return (
+            [...new Uint8Array(data)]
+              .map((n) => n.toString(16).padStart(2, "0"))
+              .join("") +
+            "  " +
+            v
+          );
+        }),
+      ).then((rows) => {
+        out = rows.join("\n");
+        finish();
+      });
     case "ssh-keygen":
     case "ssh-copy-id":
     case "ssh": {
-      if (S.ch < 7 || S.user !== S.name || S.host !== "shellwood")
+      if (level() < 9 || S.user !== S.name || S.host !== "shellwood")
         fail("Requires a local Archmage session.");
       let f = home() + "/.ssh";
       if (c === "ssh-keygen") {
@@ -1936,13 +4393,46 @@ function execute(line) {
   }
   finish();
   function finish() {
+    let stream = raw ?? out + "\n";
+    while (pipe.length) {
+      let i = pipe.indexOf("|");
+      if (i < 0) i = pipe.length;
+      const [name, ...rest] = pipe.splice(0, i);
+      pipe.shift();
+      if (!name) fail("Missing pipe command");
+      gate(name);
+      let opts = "";
+      if (["wc", "grep", "sort", "tee"].includes(name))
+        while (rest[0]?.startsWith("-")) opts += rest.shift().slice(1);
+      stream = filter(name, rest, opts, stream);
+    }
     if (red) {
       as = S.user;
-      write(dest, out + "\n", red === ">>");
-    } else log(out);
+      write(dest, stream, red === ">>");
+    } else log(stream.replace(/\n$/, ""));
+    if (ok && S.ch === 7 && S.step === 10) {
+      const expected = [
+        "Festival Update",
+        ...read(home() + "/newsroom/wire.txt")
+          .trim()
+          .split("\n")
+          .filter((x) => x.includes("VERIFIED"))
+          .sort(),
+        "20:00 Gates close",
+      ].join("\n");
+      if (
+        read(home() + "/newsroom/final.txt")
+          .trim()
+          .toLowerCase() !== expected.toLowerCase()
+      )
+        fail(
+          "The edition has a missing or extra line. Inspect edition and the verified wire, then fix it and publish again.",
+        );
+    }
     if (ok) complete();
   }
 }
+
 let target = new T.Vector3(0, 0, 5),
   markers = [],
   props = group(scene),
@@ -1965,23 +4455,48 @@ function landmarks() {
     ["/etc", -14, -10, "Council"],
     ["/srv", 14, -10, "Guild hall"],
     ["/var", -14, 18, "Archives"],
+    ["/usr", -7, -12, "Program hall"],
+    ["/usr/bin", -7, -16, "Program shelves"],
+    ["/tmp", -7, 5, "Town bench"],
+    ["/dev", 7, 5, "Device workshop"],
+    ["/proc", 7, -9, "Watch post"],
+    ["/sys", 18, -4, "Hardware yard"],
+    ["/boot", -19, -5, "Startup gate"],
+    ["/run", 18, 6, "Bell tower"],
+    ["/mnt", -20, 12, "Docks"],
+    ["/var/log", -8, 19, "Journal"],
     ["/home/nova", 6, 12, "Nova"],
     ["/home/elm", -6, 12, "Elm"],
-  ].filter(([v]) => host().fs[v]);
+  ].filter(
+    ([v]) =>
+      host().fs[v] &&
+      (level() >= 2 || v === "/" || v === "/home" || v.startsWith(home())),
+  );
 }
 // A retry can restore clutter created in a previous task.
 function checkWorkshop() {
-  if (S.ch !== 2 || S.step !== 7 || S.user !== S.name || S.host !== "shellwood") return;
+  if (S.ch !== 3 || S.step !== 7 || S.user !== S.name || S.host !== "shellwood")
+    return;
   const shed = home() + "/garden/shed";
   if (!host().fs[shed]) {
-    suggest("Your shed is already gone. Rebuild it so you can practice removing an empty folder.", "mkdir -p " + quotePath(shed));
+    suggest(
+      "Your shed is already gone. Rebuild it so you can practice removing an empty folder.",
+      "mkdir -p " + quotePath(shed),
+    );
   } else if (host().fs[shed].text !== null) {
-    suggest("A file is using the shed’s name. Move that file to a fresh name before rebuilding the folder.", "mv " + quotePath(shed) + " " + quotePath(safeSpot(shed)));
+    suggest(
+      "A file is using the shed’s name. Move that file to a fresh name before rebuilding the folder.",
+      "mv " + quotePath(shed) + " " + quotePath(safeSpot(shed)),
+    );
   } else if (S.cwd === shed || S.cwd.startsWith(shed + "/")) {
-    suggest("You’re inside the shed. Step outside before you try to remove it.", "cd " + home());
+    suggest(
+      "You’re inside the shed. Step outside before you try to remove it.",
+      "cd " + home(),
+    );
   } else if (canPack(shed) && belongings(shed).length) blocked(shed);
 }
 function refresh(jump = false) {
+  sameLinks(host());
   if (jump && !advice) checkWorkshop();
   let l = lesson(),
     exam = exams.includes(S.ch),
@@ -1989,51 +4504,12 @@ function refresh(jump = false) {
     count = ch?.length - 1;
   $("rank").textContent = rank();
   $("nameplate").textContent = S.name;
-  $("stage").textContent = l
-    ? (S.ch < 4
-        ? "Level " + (S.ch + 1)
-        : exam
-          ? "Examination"
-          : rank() + " training") +
-      "   •   " +
-      S.step +
-      " / " +
-      count
-    : "Campaign complete";
-  $("lesson").textContent = ch?.[0] || "Village keeper";
-  $("bar").style.width = (l ? (100 * (S.step - 1)) / count : 100) + "%";
-  $("goal").textContent = l
-    ? sub(l[0])
-    : "Both villages are safe. Keep exploring the shell or start another adventure in Menu.";
-  $("why").textContent = l
-    ? exam
-      ? "No hints during trials. Retry restores the start of this task."
-      : (S.ch >= 2 ? "Tux • " : "") + l[2]
-    : "";
-  $("help").innerHTML = l
-    ? (!exam
-        ? '<button id="reveal">Show spell</button><code id="hint" hidden></code> '
-        : "") + '<button onclick="retry()">Retry task</button>'
-    : "";
-  if (l && !exam) {
-    let spell = sub(l[1]);
-    if (
-      S.cwd !== lessonBase() &&
-      S.user === checkpoint.user &&
-      S.host === checkpoint.host &&
-      !/^(cd [/~]|whoami|pwd|type |exit|ssh|sudo|ip |ping |getent |systemctl |journalctl |su )/.test(
-        spell,
-      )
-    ) {
-      spell = "cd " + quotePath(lessonBase()) + "\n" + spell;
-    }
-    $("hint").textContent = spell;
-    $("reveal").onclick = () => {
-      $("hint").hidden = !$("hint").hidden;
-      $("reveal").textContent = $("hint").hidden ? "Show spell" : "Hide spell";
-      $("cmd").focus();
-    };
+  promptUI();
+  if (fight) {
+    $("rival").textContent = rivals[exams.indexOf(S.ch)];
+    $("race").hidden = false;
   }
+
   if (undoState) {
     const undo = document.createElement("button");
     undo.textContent = "Undo last change";
@@ -2115,9 +4591,44 @@ function refresh(jump = false) {
       cyl(props, 0x795dad, a, 2.74, 10, 2.6, 1.69, 0, 4).rotation.y = pi / 4;
       box(props, wood, a, 0.8, 11, 0.86, 1.6, 0.12);
     }
+  if (level() >= 6 && S.host === "shellwood") {
+    for (const [i, v] of roster.flatMap((r) => r[2].split(" ")).entries()) {
+      if (!fs["/home/" + v] || ["nova", "elm", "iris", "rowan"].includes(v))
+        continue;
+      let x = (i % 2 ? 1 : -1) * (4 + (Math.floor(i / 2) % 5) * 3.3),
+        z = i >= 10 ? 21 : 8;
+      box(props, cream, x, 0.72, z, 1.96, 1.44, 1.6);
+      cyl(
+        props,
+        [0x287962, 0x8d63bb, 0xb85348, 0x2f7ca4][Math.floor(i / 5)],
+        x,
+        1.96,
+        z,
+        1.68,
+        1.1,
+        0,
+        4,
+      ).rotation.y = pi / 4;
+      box(props, wood, x, 0.48, z + 0.81, 0.6, 0.96, 0.08);
+    }
+    if (host().disk) {
+      box(props, ink, 7, 0.75, 4, 1.9, 1.45, 1.25);
+      for (let y of [0.4, 0.8, 1.2])
+        box(
+          props,
+          host().driver ? 0x70fbbb : gold,
+          7,
+          y,
+          4.65,
+          1.4,
+          0.11,
+          0.08,
+        );
+    }
+  }
   pet.visible = S.ch >= 2;
-  boss.visible = S.ch === 8;
-  aura.visible = S.ch >= 5;
+  boss.visible = S.ch === finalIndex;
+  aura.visible = level() >= 6;
   if (guise !== S.user) {
     guise = S.user;
     feet = [];
@@ -2134,14 +4645,7 @@ function refresh(jump = false) {
   sun.color.set(S.host === "pine" ? 0xa2caff : 0xffefc9);
   $("nameplate").textContent =
     S.user === S.name ? S.name : S.name + " → " + S.user;
-  if (S.ch === 8) {
-    $("why").textContent =
-      "Linus • " +
-      (15 - S.step) +
-      " ward" +
-      (S.step === 14 ? "" : "s") +
-      " left. Break each ward with the correct spell.";
-  }
+
   save();
 }
 function visit(v) {
@@ -2151,6 +4655,26 @@ function visit(v) {
 }
 async function run(line, grade = true) {
   if (!line) return;
+  if (line === "man" || line === "help commands") {
+    modal(
+      "<small>Level " +
+        level() +
+        '</small><h2>Available commands</h2><p id="manual"></p><p>Use Lesson to review examples. Practice between tasks without changing your score.</p>',
+    );
+    $("manual").textContent = commands
+      .filter((v) => (unlocks[v] ?? 0) <= level())
+      .sort()
+      .join(" • ");
+    return;
+  }
+  if (/^passwd\s+\S+\s+\S+/.test(line) && !line.includes("-")) {
+    log("Never type a real password here.");
+    return;
+  }
+  if (isBattle() && !fight) {
+    lessonDialog();
+    return;
+  }
   walking = false;
   log("$ " + line);
   if (line === "help") {
@@ -2214,6 +4738,12 @@ $("line").onsubmit = async (ev) => {
   if (!$("modal").open) input.focus();
 };
 $("cmd").onkeydown = (e) => {
+  if (
+    lesson()?.[1].startsWith("@") &&
+    e.key.startsWith("Arrow") &&
+    !$("cmd").value
+  )
+    return;
   if (e.key === "ArrowUp" || e.key === "ArrowDown") {
     e.preventDefault();
     cursor = Math.max(
@@ -2255,6 +4785,8 @@ function book() {
             (i === S.ch ? "open" : "") +
             '><summary style="padding:8px;cursor:pointer">' +
             (i < S.ch ? "✓ " : i === S.ch ? "✦ " : "◇ ") +
+            (exams.includes(i) ? "Battle" : "Level " + levels[i]) +
+            " • " +
             title +
             '</summary><div id="chapter' +
             i +
@@ -2262,12 +4794,13 @@ function book() {
         )
         .join(""),
   );
-  for (let i = 0; i <= Math.min(S.ch, 8); i++)
+  for (let i = 0; i <= Math.min(S.ch, finalIndex); i++)
     if (!exams.includes(i))
       for (let [goal, line] of chapters[i].slice(
         1,
         i === S.ch ? S.step + 1 : undefined,
       )) {
+        if (/^[?@]/.test(line)) continue;
         let p = document.createElement("p"),
           c = document.createElement("code");
         p.textContent = sub(goal);
@@ -2281,12 +4814,15 @@ function settings() {
   );
 }
 function restartChapter() {
+  if (repeatState) endRepeat();
   if (
     chapterStart &&
     confirm(
       "Restore the start of this chapter? Changes in this chapter will be lost.",
     )
   ) {
+    stopRace();
+    previousTask = null;
     checkpoint = clone(chapterStart);
     retry();
   }
@@ -2302,25 +4838,44 @@ function downloadSave() {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
-function walkMode() {
-  document.activeElement?.blur();
-  walking = true;
-  $("cmd").blur();
-  target.copy(player.position);
-  notify("WASD / arrows to stroll • Enter to type");
-}
+
 window.addEventListener("keydown", (e) => {
   if (!active) return;
   if ($("modal").open) {
     if (!edit && e.key === "q") $("modal").close();
     return;
   }
-  if (document.activeElement === $("cmd")) return;
+  if (document.activeElement === $("cmd")) {
+    if (
+      lesson()?.[1].startsWith("@") &&
+      e.key.startsWith("Arrow") &&
+      !$("cmd").value
+    ) {
+      e.preventDefault();
+      if (!e.repeat) stepTo(e.key.slice(5).toLowerCase());
+    }
+    return;
+  }
   if (e.key === "Enter") {
     e.preventDefault();
     walking = false;
     $("cmd").focus();
-  } else if (walking) keysDown[e.key.toLowerCase()] = true;
+  } else if (walking && !e.repeat) {
+    const dir = {
+      ArrowLeft: "left",
+      ArrowRight: "right",
+      ArrowDown: "down",
+      ArrowUp: "up",
+      a: "left",
+      s: "down",
+      d: "right",
+      w: "up",
+    }[e.key];
+    if (dir) {
+      e.preventDefault();
+      stepTo(dir);
+    }
+  }
 });
 window.addEventListener("keyup", (e) => delete keysDown[e.key.toLowerCase()]);
 window.onblur = () => (keysDown = {});
@@ -2334,18 +4889,16 @@ function begin() {
   $("start").hidden = $("turn").hidden = true;
   $("hud").hidden = false;
   refresh(true);
-  log("✦ Welcome to Shellwood. Type help for your spellbook.");
+  log(
+    "✦ Welcome to Shellwood. Type man for unlocked commands or help for your spellbook.",
+  );
   $("cmd").focus();
+  if (S.step === 1 || isBattle()) lessonDialog();
 }
 $("start").onsubmit = (e) => {
   e.preventDefault();
   let name = $("username").value.trim();
-  if (
-    !/^[a-z][a-z0-9_-]{0,13}$/.test(name) ||
-    ["root", "sudo", "iris", "rowan", "nova", "elm", "constructor"].includes(
-      name,
-    )
-  ) {
+  if (!/^[a-z][a-z0-9_-]{0,13}$/.test(name) || reserved.includes(name)) {
     $("error").textContent =
       "Choose an unused lowercase name starting with a letter.";
     return;
@@ -2362,6 +4915,8 @@ $("start").onsubmit = (e) => {
     step: 1,
     stack: [],
   };
+  contents(S.shellwood);
+  contents(S.pine);
   chapterStart = checkpoint = clone(S);
   begin();
   villageSound.speak("welcome");
@@ -2372,6 +4927,10 @@ try {
   let data = JSON.parse(localStorage.getItem(key));
   if (data) {
     [S, checkpoint, chapterStart] = data;
+    for (let st of data) {
+      sameLinks(st.shellwood);
+      sameLinks(st.pine);
+    }
     begin();
   }
 } catch {}
@@ -2387,13 +4946,7 @@ function frame(now) {
   last = now;
   let t = now / 1000,
     ratio = innerWidth / innerHeight;
-  if (walking) {
-    let k = keysDown,
-      dx = +(k.d || k.arrowright || 0) - (k.a || k.arrowleft || 0),
-      dz = +(k.s || k.arrowdown || 0) - (k.w || k.arrowup || 0);
-    target.x = Math.max(-23, Math.min(23, target.x + dx * dt * 7));
-    target.z = Math.max(-24, Math.min(24, target.z + dz * dt * 7));
-  }
+  raceFrame(now);
   let delta = target.clone().sub(player.position),
     dist = delta.length();
   if (dist > 0.015)
@@ -2420,6 +4973,20 @@ function frame(now) {
   );
   aura.position.copy(player.position);
   aura.rotation.y = t * 0.56;
+  rivalBot.visible = !!fight && S.ch !== finalIndex;
+  if (rivalBot.visible) {
+    rivalBot.position.copy(player.position);
+    const lead =
+      (fight.practice ? 0 : fight.limit ? S.race.elapsed / fight.limit : 0) -
+      (S.step - 1) / (chapters[S.ch].length - 1);
+    rivalBot.position.x += 2.85;
+    rivalBot.position.z += Math.max(-2, Math.min(2, -lead * 5));
+    rivalBot.position.y = 0.16 + Math.sin(t * 4) * 0.12;
+    rivalBot.rotation.y = -0.45 + Math.sin(t * 2) * 0.12;
+    botBadge.material =
+      mats[[0x79dcb1, 0xffe4ae, 0x38364c, 0x69f4e2][exams.indexOf(S.ch)]] ||
+      mats[0x79dcb1];
+  }
   boss.position.copy(player.position);
   boss.position.x += 3.3;
   boss.position.y = 0.3 + Math.sin(t * 2) * 0.19;
@@ -2519,7 +5086,7 @@ function talk() {
     tale =
       "Welcome, traveler. Check the host in your prompt before restarting a service. Our beacon guides visitors home.";
   }
-  if (S.ch === 8) {
+  if (S.ch === finalIndex) {
     who = "Linus";
     tale =
       "Two villages depend on your spells. Each task breaks one of my fourteen wards. Check your identity and your host before you act.";
