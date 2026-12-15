@@ -47,21 +47,24 @@ function buildOcean() {
     {
       x: -8,
       z: -6,
-      name: "Beacon Key",
+      name: "/dev/sdb",
+      deviceHint: "A USB drive can appear as /dev/sdb.",
       color: 0x87cc59,
       tip: "Lost at sea? pwd prints the full path of your current directory.",
     },
     {
       x: 8,
       z: -6,
-      name: "Coral Cay",
+      name: "/dev/mmcblk0",
+      deviceHint: "An SD card in a built-in reader can appear as /dev/mmcblk0.",
       color: 0xffbc90,
       tip: "ls -A shows hidden names, including .shell, but skips . and ..",
     },
     {
       x: 8,
       z: 6,
-      name: "Fern Isle",
+      name: "/dev/vdb",
+      deviceHint: "A virtual disk can appear as /dev/vdb.",
       color: 0x57bb70,
       tip: "Use cd - to switch back to your previous directory. Run it again to return.",
     },
@@ -560,7 +563,7 @@ function buildOcean() {
       tip
         ? (found.size === 3 ? "All three charts found! " : "") + land.tip
         : land
-          ? "Walk to the chest or back to your boat."
+          ? land.deviceHint + " Walk to the chest or back to your boat."
           : "Tap an island or steer with arrows / WASD. Enter to dock.",
     );
     $("seaAction").hidden = !land && !near;
