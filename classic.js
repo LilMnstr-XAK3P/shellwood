@@ -341,8 +341,10 @@ function followPet(t, dt) {
     if (clearSegment(p, player.position)) dest = player.position;
     else dest = pathAround(ground(p.x, p.z), player.position)[0] || p;
   }
+  const x = p.x,
+    z = p.z;
   p.lerp(dest, Math.min(1, dt * 9));
-  p.y = 0.06 + Math.abs(Math.sin(t * 4)) * 0.15;
+  animateTux(p.x - x, p.z - z, dt, t);
 }
 
 function house(x, z, c) {
@@ -674,16 +676,73 @@ for (let [x, z, c] of [
   wizard(n, [0xd99668, 0xffdb89, c]);
   n.scale.setScalar(0.72);
 }
-ball(pet, ink, 0, 0.72, 0, 0.54, 0.69, 0.49);
-ball(pet, cream, 0, 0.63, 0.27, 0.44, 0.55, 0.29);
-for (let s of [-1, 1]) {
-  ball(pet, gold, s * 0.23, 0.11, 0.19, 0.19, 0.1, 0.27);
-  ball(pet, ink, s * 0.15, 0.94, 0.49, 0.045, 0.078, 0.04);
-  ball(pet, ink, s * 0.52, 0.68, 0, 0.14, 0.31, 0.16).rotation.z = s * 0.43;
+// Keep the navigation point on the ground while the body rocks over each foot.
+const tuxBody = group(pet, 0, 0.72, 0);
+const tuxHat = group(tuxBody, 0, 0.58, 0);
+const tuxLimbs = [];
+const waddle = { phase: 0, weight: 0, hurry: 0, heading: 0 };
+ball(tuxBody, ink, 0, 0, 0, 0.54, 0.69, 0.49);
+ball(tuxBody, cream, 0, -0.09, 0.27, 0.44, 0.55, 0.29);
+for (const side of [-1, 1]) {
+  const foot = ball(pet, gold, side * 0.23, 0.11, 0.19, 0.19, 0.1, 0.27);
+  const eye = ball(tuxBody, ink, side * 0.15, 0.22, 0.51, 0.045, 0.078, 0.04);
+  const wing = group(tuxBody, side * 0.42, 0.18, 0);
+  ball(wing, ink, 0, -0.24, 0, 0.14, 0.31, 0.16);
+  tuxLimbs.push({ side, foot, eye, wing });
 }
-ball(pet, gold, 0, 0.8, 0.555, 0.135, 0.072, 0.12);
-cyl(pet, 0x24bfc3, 0, 1.3, 0, 0.42, 0.35, 0.12);
-star(pet, 0, 1.54, 0, 0.16);
+ball(tuxBody, gold, 0, 0.08, 0.555, 0.135, 0.072, 0.12);
+cyl(tuxHat, 0x24bfc3, 0, 0, 0, 0.42, 0.35, 0.12);
+star(tuxHat, 0, 0.24, 0, 0.16);
+
+function animateTux(dx, dz, dt, t) {
+  const distance = Math.hypot(dx, dz);
+  const moving = distance > dt * 0.25 && dt > 0;
+  if (moving) {
+    waddle.heading = Math.atan2(dx, dz);
+    waddle.phase = (waddle.phase + Math.min(distance / 1.95, dt * 3.1)) % 1;
+  }
+  const ease = 1 - Math.exp(-12 * dt);
+  waddle.weight += (Number(moving) - waddle.weight) * ease;
+  waddle.hurry +=
+    (Math.min(1, Math.max(0, (distance / Math.max(dt, 0.001) - 7) / 8)) -
+      waddle.hurry) *
+    ease;
+  if (waddle.weight < 0.001) waddle.weight = 0;
+  const { phase, weight, hurry } = waddle;
+  // Turn toward the trail, then look back out at the player when resting.
+  const turn = (weight > 0.1 ? waddle.heading : 0) - pet.rotation.y;
+  pet.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * ease;
+  const cycle = phase * 2 * pi;
+  const rock = Math.sin(cycle) * weight;
+  const step = Math.cos(cycle) * weight;
+  const idle = 1 - weight;
+  const peek = idle * Math.max(0, Math.sin(t * 1.15)) ** 8;
+  const blink = Math.max(0, 1 - Math.abs((t % 4.7) - 3) * 10);
+  tuxBody.position.x = -0.078 * rock;
+  tuxBody.position.y =
+    0.72 + 0.017 * idle * Math.sin(t * 3) + (0.065 + 0.04 * hurry) * rock ** 2;
+  tuxBody.rotation.set(
+    (0.09 + 0.14 * hurry) * weight,
+    0.32 * peek,
+    0.17 * rock - 0.14 * peek,
+  );
+  tuxHat.rotation.z = -0.08 * step;
+  for (const { side, foot, eye, wing } of tuxLimbs) {
+    const lift = Math.max(0, side * rock);
+    foot.position.y = 0.11 + 0.19 * lift;
+    foot.position.z = 0.19 - side * step * 0.28;
+    foot.rotation.x = 0.32 * lift;
+    eye.scale.y = 0.078 * (1 - 0.94 * blink);
+    wing.rotation.x = -side * step * 0.56;
+    wing.rotation.z =
+      side *
+      (0.43 +
+        0.24 * weight +
+        0.18 * lift +
+        hurry * (0.54 + 0.27 * Math.sin(2 * cycle)) +
+        0.05 * idle * Math.sin(t * 3));
+  }
+}
 const boss = group(scene),
   aura = group(scene);
 wizard(boss, [0xbe7752, 0x231935, 0xb72d49]);
