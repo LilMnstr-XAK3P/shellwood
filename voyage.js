@@ -292,8 +292,7 @@ function buildOcean() {
     target = new T.Vector3(),
     focusSea = new T.Vector3();
   let land, near, goal, held, originalAngle, zoom, ashore, boatSpot, tip, found;
-  // This read-only practice filesystem belongs to the boat. The village's
-  // /mnt, backup disk, working directory and graded permissions stay untouched.
+  // The ship has its own mount table and working directory.
   const consoleBox = document.createElement("form");
   consoleBox.id = "deck";
   consoleBox.innerHTML =
@@ -332,7 +331,223 @@ function buildOcean() {
   }
   terminalButton.onclick = () => (consoleBox.hidden ? terminal() : helm());
   $("helm").onclick = helm;
+  // Only the student's own home is shared with the village. A disk keeps
+  // paths relative to its root so backups survive a different mount point.
+  let readOnly, homeChanged;
+  const within = (p, root) => p === root || p.startsWith(root + "/");
+  const onDisk = (p) => mounted && within(p, mountAt);
+  const inHome = (p) => within(p, home(S.name));
+  const diskPath = (p) => p.slice(mountAt.length);
+  function deckNodes() {
+    const nodes = new Map();
+    const directory = { text: null };
+    for (const p of folders)
+      if (!onDisk(p) || p === mountAt) nodes.set(p, directory);
+    nodes.set("/home", directory);
+    for (const [p, f] of Object.entries(host().fs))
+      if (inHome(p)) nodes.set(p, f);
+    if (mounted) {
+      for (const [suffix, f] of Object.entries(
+        S.islandFiles?.[mounted.name] || {},
+      ))
+        nodes.set(mountAt + suffix, f);
+      nodes.set(mountAt + "/chart.txt", { text: mounted.tip, protected: true });
+      nodes.set(mountAt + "/device.txt", {
+        text: mounted.deviceHint,
+        protected: true,
+      });
+    }
+    return nodes;
+  }
+  function requireAccess(nodes, p, bit) {
+    const f = nodes.get(p);
+    if (!f) throw Error(p + ": No such file or directory.");
+    if (!inHome(p)) return;
+    for (let dir = parent(p); inHome(dir); dir = parent(dir)) {
+      const node = nodes.get(dir);
+      if (!node || node.text !== null || !canUse(node, S.name, host().users, 1))
+        throw Error(dir + ": Permission denied.");
+    }
+    if (f.link !== undefined)
+      throw Error(p + ": Use the original file instead of a symbolic link.");
+    if ([1, 2, 4].some((b) => bit & b && !canUse(f, S.name, host().users, b)))
+      throw Error(p + ": Permission denied.");
+  }
+  function commitFiles(writes) {
+    // Stage a complete copy before touching the original, including archive data.
+    if (typeof repeatState !== "undefined" && repeatState)
+      throw Error(
+        "Repeat mode discards changes. Return to your current task before saving files.",
+      );
+    const fs = clone(host().fs),
+      disks = clone(S.islandFiles || {});
+    let changed = false;
+    for (const [p, f] of writes) {
+      if (onDisk(p)) {
+        (disks[mounted.name] ??= {})[diskPath(p)] = f;
+      } else {
+        changed = true;
+        if (fs[p]) {
+          const old = fs[p];
+          delete old.archive;
+          delete old.z;
+          Object.assign(old, f);
+        } else
+          fs[p] = {
+            owner: S.name,
+            group: S.name,
+            mode: f.text === null ? "755" : "644",
+            ...f,
+          };
+      }
+    }
+    const next = { ...S, shellwood: { ...host(), fs }, islandFiles: disks };
+    const states = [
+      next,
+      ...[checkpoint, chapterStart].map((state) => ({
+        ...state,
+        islandFiles: disks,
+      })),
+    ];
+    if (typeof course !== "undefined" && course.fits && !course.fits(states))
+      throw Error(
+        "This copy exceeds the LMS save limit. Try a smaller file. Nothing was changed.",
+      );
+    if (typeof course === "undefined") {
+      try {
+        localStorage.setItem(key, JSON.stringify(states));
+      } catch {
+        throw Error(
+          "Browser storage is unavailable or full. Nothing was copied.",
+        );
+      }
+    }
+    // Keep island backups across lesson retries. Restored home files follow
+    // the same checkpoint rules as any other village edit.
+    if (changed) {
+      undoState = clone(S);
+      homeChanged = true;
+      host().fs = fs;
+    }
+    for (const state of [S, checkpoint, chapterStart, undoState])
+      if (state) state.islandFiles = disks;
+    if (typeof course !== "undefined") save();
+  }
+  function copyFiles(words, nodes) {
+    if (!mounted)
+      return "Mount an island first. Try mount /dev/sdb /mnt near its shore.";
+    const args = [],
+      flags = new Set();
+    let options = true;
+    for (const word of words) {
+      if (options && word === "--") {
+        options = false;
+        continue;
+      }
+      if (options && word.startsWith("-")) {
+        if (!/^-[rRnvf]+$/.test(word))
+          return "Use -r for folders, -n to skip existing files, or -v to show copies.";
+        for (const flag of word.slice(1)) flags.add(flag);
+      } else args.push(word);
+    }
+    if (args.length < 2)
+      return (
+        "Usage: cp SOURCE DESTINATION. Try cp " + mountAt + "/chart.txt ~/"
+      );
+    const dest = args.pop(),
+      targetPath = absolute(dest),
+      toDir = nodes.get(targetPath)?.text === null;
+    if (!inHome(targetPath) && !onDisk(targetPath))
+      return (
+        "Destination must be in your home (~) or the mounted island at " +
+        mountAt +
+        "."
+      );
+    const sources = [];
+    for (const arg of args) {
+      const p = absolute(arg);
+      if (base(p).includes("*")) {
+        const match = new RegExp(
+          "^" +
+            base(p)
+              .split("*")
+              .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+              .join(".*") +
+            "$",
+        );
+        const hits = [...nodes.keys()].filter(
+          (k) =>
+            parent(k) === parent(p) &&
+            !base(k).startsWith(".") &&
+            match.test(base(k)),
+        );
+        if (!hits.length) return "No files match " + arg;
+        sources.push(...hits);
+      } else sources.push(p);
+    }
+    if (!toDir && (dest.endsWith("/") || sources.length > 1))
+      return "Destination must be an existing directory.";
+    const writes = new Map(),
+      lines = [];
+    for (const src of sources) {
+      if (!inHome(src) && !onDisk(src))
+        return "Choose a source in ~ or " + mountAt + ".";
+      const to = toDir ? targetPath + "/" + base(src) : targetPath;
+      if (!((inHome(src) && onDisk(to)) || (onDisk(src) && inHome(to))))
+        return "Copy between your home (~) and " + mountAt + ".";
+      if (onDisk(to) && readOnly)
+        return "Read-only mount. Unmount and mount again without -r.";
+      const folder = nodes.get(src)?.text === null;
+      if (folder && !flags.has("r") && !flags.has("R"))
+        return "Use cp -r to copy a directory.";
+      const paths = [src];
+      if (folder)
+        paths.push(
+          ...[...nodes.keys()].filter((k) => k.startsWith(src + "/")).sort(),
+        );
+      for (const path of paths) {
+        const destPath = to + path.slice(src.length),
+          input = nodes.get(path),
+          existing = nodes.get(destPath);
+        requireAccess(nodes, path, input?.text === null ? 5 : 4);
+        if (existing?.text === null && input.text === null) continue;
+        if (existing && flags.has("n")) {
+          lines.push("Skipped " + destPath);
+          continue;
+        }
+        if (existing?.protected)
+          return destPath + " is a lesson file. Choose a different name.";
+        if (existing && (existing.text === null || input.text === null))
+          return "File and directory conflict at " + destPath;
+        if (writes.has(destPath))
+          return (
+            "Two files would use " + destPath + ". Choose different names."
+          );
+        const dir = parent(destPath);
+        if (writes.has(dir) && writes.get(dir).text !== null)
+          return dir + " is a file.";
+        if (!writes.has(dir)) {
+          if (nodes.get(dir)?.text !== null)
+            return "Missing directory " + dir + ".";
+          requireAccess(nodes, dir, existing ? 1 : 3);
+        }
+        if (existing) requireAccess(nodes, destPath, 2);
+        const copy = { text: input.text };
+        if (input.archive) {
+          copy.archive = clone(input.archive);
+          copy.z = input.z;
+        }
+        writes.set(destPath, copy);
+        if (flags.has("v") || !folder) lines.push(path + " → " + destPath);
+      }
+    }
+    if (writes.size) commitFiles(writes);
+    return lines.join("\n") || "Copied " + writes.size + " entries.";
+  }
+
   function resetDeck() {
+    readOnly = false;
+    homeChanged = false;
     discovered = false;
     mounted = null;
     mountAt = null;
@@ -349,9 +564,14 @@ function buildOcean() {
       disk.prize.visible = false;
       disk.label.hidden = true;
     }
-    terminal("Run lsblk to scan for island disks. Type help for commands.");
+    terminal(
+      "Run lsblk to discover disks. Use ls ~ to see your home files. Type help for backup and restore examples.",
+    );
   }
   function absolute(value) {
+    if (value === "~" || value.startsWith("~/"))
+      value = home(S.name) + value.slice(1);
+
     const parts = [];
     for (const part of (value.startsWith("/")
       ? value
@@ -389,7 +609,7 @@ function buildOcean() {
       args = words.filter((x) => !x.startsWith("-"));
     const [src, dest] = args;
     if (cmd === "help")
-      return "lsblk → Steer → tap an island → mount /dev/sdb /mnt (example) → Land.\nTry ls /mnt and cat /mnt/chart.txt. Leave with cd / then umount /mnt.\nAlso try pwd, cd, mkdir, df -h, mount, clear. This practice shell allows island mounts only.";
+      return "lsblk → Steer → tap an island → mount /dev/sdb /mnt (example) → Land.\nTry ls /mnt and cat /mnt/chart.txt. Leave with cd / then umount /mnt.\nBack up: cp ~/welcome.txt /mnt/\nRestore: cp /mnt/welcome.txt ~/restored.txt\nBring home: cp /mnt/chart.txt ~/\nUse ls ~ to see your files. cp replaces an existing file. Use cp -n to skip it or cp -r for folders. Try mkdir, df -h, pwd and clear.";
     if (cmd === "clear") {
       output.textContent = "";
       return "";
@@ -427,19 +647,38 @@ function buildOcean() {
         (mounted ? mounted.name.padEnd(14) + mountAt : "No island mounted.")
       );
     if (cmd === "mkdir") {
-      if (args.length !== 1 || !/^\/mnt\/[\w.-]+$/.test(absolute(src)))
+      if (
+        args.length !== 1 ||
+        (!/^\/mnt\/[\w.-]+$/.test(absolute(src)) &&
+          !(
+            onDisk(absolute(src)) &&
+            deckNodes().get(parent(absolute(src)))?.text === null
+          ))
+      )
         return "Try mkdir /mnt/usb to prepare a mount point.";
-      if (mountAt === "/mnt") return "The island is read-only.";
+      const p = absolute(src);
+      if (onDisk(p)) {
+        if (readOnly) return "Read-only mount.";
+        if (deckNodes().has(p)) return p + ": Already exists.";
+        commitFiles(new Map([[p, { text: null }]]));
+        return "Ready: " + p;
+      }
       folders.add(absolute(src));
       return "Ready: " + absolute(src);
     }
     if (cmd === "mount") {
       if (!words.length)
         return mounted
-          ? mounted.name + " on " + mountAt + " type ext4 (ro)"
+          ? mounted.name +
+              " on " +
+              mountAt +
+              (readOnly ? " type ext4 (ro)" : " type ext4 (rw)")
           : "No island mounted.";
       const params = words.slice();
-      if (params[0] === "-o" && params[1] === "ro") params.splice(0, 2);
+      const ro =
+        params[0] === "-r" || (params[0] === "-o" && params[1] === "ro");
+      if (params[0] === "-o" && ["ro", "rw"].includes(params[1]))
+        params.splice(0, 2);
       if (params[0] === "-r") params.shift();
       if (params.length !== 2)
         return "Usage: mount /dev/sdb /mnt (replace sdb with your device)";
@@ -457,14 +696,25 @@ function buildOcean() {
       if (!folders.has(path) || !(path === "/mnt" || path.startsWith("/mnt/")))
         return "Use /mnt or create a directory there with mkdir /mnt/usb.";
       mounted = disk;
+      readOnly = ro;
       mountAt = path;
       return (
         disk.name +
-        " mounted read-only at " +
+        (readOnly ? " mounted read-only at " : " mounted at ") +
         path +
         ". Try ls " +
         path +
-        " or choose Steer to land."
+        ".\nBring home: cp " +
+        path +
+        "/chart.txt ~/\n" +
+        (readOnly
+          ? ""
+          : "Back up: cp ~/welcome.txt " +
+            path +
+            "/\nRestore: cp " +
+            path +
+            "/welcome.txt ~/restored.txt\n") +
+        "Choose Steer to land."
       );
     }
     if (cmd === "umount") {
@@ -482,18 +732,17 @@ function buildOcean() {
       tip = false;
       return name + " unmounted. Choose Steer to return to the boat.";
     }
-    // Mounting over /mnt temporarily covers its original children.
-    const visible =
-      mountAt === "/mnt" ? new Set(["/", "/mnt", "/dev"]) : folders;
-    const files = new Map();
-    if (mounted) {
-      files.set(mountAt + "/chart.txt", mounted.tip);
-      files.set(mountAt + "/device.txt", mounted.deviceHint);
-    }
+    const nodes = deckNodes();
+    if (cmd === "cp") return copyFiles(words, nodes);
+    const visible = new Set(
+      [...nodes].filter(([, f]) => f.text === null).map(([p]) => p),
+    );
+    const files = new Map([...nodes].filter(([, f]) => f.text !== null));
     if (cmd === "cd") {
-      const p = words[0] === "-" ? previous : absolute(words[0] || "/");
+      const p = words[0] === "-" ? previous : absolute(words[0] || "~");
       if (words.length > 1 || !visible.has(p))
         return "No such directory. Try cd / or cd /mnt.";
+      requireAccess(nodes, p, 1);
       previous = cwd;
       cwd = p;
       return cwd;
@@ -502,6 +751,7 @@ function buildOcean() {
       const p = absolute(src || ".");
       if (files.has(p)) return p;
       if (!visible.has(p)) return "No such directory. Try ls /mnt.";
+      requireAccess(nodes, p, 4);
       const prefix = p === "/" ? "/" : p + "/";
       const entries = [
         ...visible,
@@ -509,6 +759,8 @@ function buildOcean() {
         ...disks.map((d) => d.name),
       ].filter(
         (x) =>
+          (words.some((w) => /^-[a-zA-Z]*[aA]/.test(w)) ||
+            !base(x).startsWith(".")) &&
           x !== p &&
           x.startsWith(prefix) &&
           !x.slice(prefix.length).includes("/"),
@@ -523,13 +775,22 @@ function buildOcean() {
       );
     }
     if (["cat", "less", "more"].includes(cmd)) {
-      if (!mounted) return "Mount an island before reading files.";
-      if (!args.length) return "Try cat " + mountAt + "/chart.txt";
+      if (!mounted && args.some((x) => !inHome(absolute(x))))
+        return "Mount an island before reading files.";
+      if (!args.length)
+        return mounted
+          ? "Try cat " + mountAt + "/chart.txt"
+          : "Try cat ~/welcome.txt";
       return args
         .map((x) => {
           const p = absolute(x);
           if (p === mountAt + "/chart.txt") return collect();
-          return files.get(p) ?? "No such file. Try ls " + mountAt;
+          if (!files.has(p))
+            return (
+              "No such file. Try ls " + (inHome(p) ? "~" : mountAt || "/mnt")
+            );
+          requireAccess(nodes, p, 4);
+          return files.get(p).text;
         })
         .join("\n");
     }
@@ -544,7 +805,12 @@ function buildOcean() {
     print(cwd + " $ " + line);
     history.push(line);
     historyIndex = history.length;
-    const result = shipCommand(line);
+    let result;
+    try {
+      result = shipCommand(line);
+    } catch (error) {
+      result = error.message;
+    }
     if (result) print(result);
     $("deckPrompt").textContent = cwd + " $";
     field.value = "";
@@ -582,6 +848,7 @@ function buildOcean() {
     document.body.classList.remove("sailing");
     walking = false;
     keysDown = {};
+    if (homeChanged) refresh();
     $("cmd").focus();
   }
   function aim(x, z) {
