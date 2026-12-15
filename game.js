@@ -5370,6 +5370,7 @@ function refresh(jump = false) {
   }
   navigateTo(x, z, jump);
   S.buddy = companion?.kind || 0;
+  S.petStyles = petStyles;
   pet.visible = S.ch >= 2;
   boss.visible = S.ch === finalIndex;
   aura.visible = level() >= 6;
@@ -5568,6 +5569,7 @@ function adopt(kind) {
   buddy.rotation.y = 0;
   if (!kind) {
     companion = null;
+    displayPetStyle();
     return;
   }
   const dog = kind === 1,
@@ -5684,6 +5686,11 @@ function adopt(kind) {
     if (!dog) ball(tail, cream, 0.073, 0.613, -0.31, 0.158, 0.086, 0.092);
   }
   companion = { kind, torso, head, feet, ears, tail, phase: 0, weight: 0 };
+  // Share one coat material across color edits without recoloring village meshes.
+  buddy.traverse((o) => {
+    if (o.isMesh && o.material === mats[fur]) o.material = petCoat;
+  });
+  displayPetStyle();
 }
 
 function animateBuddy(t, dt) {
@@ -5739,34 +5746,161 @@ function animateBuddy(t, dt) {
     paw.position.y = 0.15 + lift + 0.142 * Math.max(0, stride);
   }
 }
+const originalCoats = [null, "#e3974d", "#8386a5", "#ff9ec1"];
+const petCoat = new T.MeshStandardMaterial({
+  flatShading: true,
+  roughness: 0.95,
+});
+const petTag = document.createElement("bdi"),
+  tagPoint = new T.Vector3();
+petTag.style.cssText =
+  "position:absolute;transform:translate(-50%,0);pointer-events:none;white-space:nowrap;max-width:128px;overflow:hidden;text-overflow:ellipsis;color:#fff9e9;background:#30273ed9;border-radius:10px;font-size:13px;padding:2px 9px;line-height:17px";
+petTag.hidden = true;
+$("pins").before(petTag);
+let petStyles = {};
+function petStyle(kind) {
+  const [name, color] = Array.isArray(petStyles[kind]) ? petStyles[kind] : [];
+  return [
+    typeof name === "string" ? name.slice(0, 16).trim() : "",
+    /^#[a-f0-9]{6}$/i.test(color) ? color : originalCoats[kind],
+  ];
+}
+function displayPetStyle() {
+  const [name, color] = companion ? petStyle(companion.kind) : ["", null];
+  if (color) petCoat.color.set(color);
+  petTag.textContent = name;
+  petTag.hidden = !name;
+}
+function rememberPet() {
+  if (!active) return;
+  for (const state of [S, checkpoint, chapterStart]) {
+    if (!state) continue;
+    state.buddy = companion?.kind || 0;
+    state.petStyles = petStyles;
+  }
+  save();
+}
 function petPicker(parent, selected) {
-  const label = document.createElement("label");
+  const label = document.createElement("label"),
+    options = document.createElement("div"),
+    details = document.createElement("div");
   label.textContent = "Travel companion";
-  const options = document.createElement("div");
   options.style.cssText = "display:flex;gap:5px;flex-wrap:wrap";
-  parent.append(label, options);
-  for (const [i, name] of petNames.entries()) {
+  parent.append(label, options, details);
+  const id = parent.id === "petMenu" ? "menuPetName" : "newPetName";
+  function editPet(kind) {
+    details.replaceChildren();
+    for (const [i, b] of Array.from(options.children).entries()) {
+      b.style.background = i === kind ? "#ffcb58" : "";
+      b.setAttribute("aria-pressed", String(i === kind));
+    }
+    if (!kind) return;
+    const [name, color] = petStyle(kind);
+    const title = document.createElement("label"),
+      field = document.createElement("input");
+    title.htmlFor = id;
+    title.textContent = petNames[kind] + " name";
+    title.style.marginTop = "12px";
+    field.id = id;
+    field.maxLength = 16;
+    field.value = name;
+    field.autocomplete = "off";
+    field.placeholder = "Optional · up to 16 characters";
+    field.style.cssText =
+      "width:100%;border:2px solid #d9c8a9;border-radius:12px;padding:8px 11px;background:#fffaf0;font-size:16px";
+    field.onkeydown = (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        field.blur();
+      }
+    };
+    const palette = document.createElement("div"),
+      caption = document.createElement("label"),
+      custom = document.createElement("input");
+    caption.textContent = "Pet color";
+    caption.style.marginTop = "12px";
+    caption.htmlFor = id + "Color";
+    palette.style.cssText =
+      "display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:3px";
+    custom.type = "color";
+    custom.id = caption.htmlFor;
+    custom.value = color;
+    custom.title = "Choose a custom color";
+    custom.setAttribute("aria-label", custom.title);
+    custom.style.cssText =
+      "cursor:pointer;width:40px;height:31px;padding:1px;border-radius:8px;border:2px solid #695570;background:#fffaf0";
+    const swatches = [];
+    function mark() {
+      for (const b of swatches) {
+        const on = b.value === custom.value;
+        b.setAttribute("aria-pressed", String(on));
+        b.style.outline = on ? "2px solid #382948" : "none";
+        b.textContent = on ? "✓" : "";
+      }
+    }
+    function update() {
+      petStyles[kind] = [field.value.trim(), custom.value];
+      displayPetStyle();
+      mark();
+    }
+    for (const [title, color] of [
+      ["Original", originalCoats[kind]],
+      ["Snow", "#fff5df"],
+      ["Cocoa", "#965536"],
+      ["Midnight", "#474360"],
+      ["Mint", "#56ceb1"],
+      ["Sky", "#55b5ed"],
+      ["Lilac", "#b17bde"],
+    ]) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.value = color;
+      b.title = title;
+      b.setAttribute("aria-label", title);
+      b.style.cssText =
+        "width:27px;height:27px;padding:0;margin:0;outline-offset:2px;border-radius:50%;border:1px solid #44364a50;color:white;text-shadow:0 1px 3px #292030;background:" +
+        color;
+      b.onclick = () => {
+        custom.value = color;
+        update();
+        rememberPet();
+      };
+      palette.append(b);
+      swatches.push(b);
+    }
+    field.oninput = custom.oninput = update;
+    field.onchange = custom.onchange = () => {
+      update();
+      rememberPet();
+    };
+    palette.append(custom);
+    details.append(title, field, caption, palette);
+    mark();
+  }
+  petNames.forEach((name, i) => {
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = name;
     b.style.cssText = "font-size:14px;padding:7px 10px;margin:0;flex:auto";
-    b.setAttribute("aria-pressed", String(i === selected));
-    if (i === selected) b.style.background = "#ffcb58";
     b.onclick = () => {
       adopt(i);
-      for (const el of options.children) {
-        el.style.background = el === b ? "#ffcb58" : "";
-        el.setAttribute("aria-pressed", String(el === b));
-      }
-      if (active) {
-        for (const state of [S, checkpoint, chapterStart])
-          if (state) state.buddy = i;
-        save();
-        $("modal").close();
-        notify(i ? name + " joined you!" : "Your pet is resting at home.");
-      }
+      editPet(i);
+      rememberPet();
     };
     options.append(b);
+  });
+  editPet(selected);
+  if (parent.id === "petMenu") {
+    const done = document.createElement("button");
+    done.textContent = "Done";
+    done.className = "gold";
+    done.style.marginTop = "12px";
+    done.onclick = () => {
+      rememberPet();
+      $("modal").close();
+    };
+    parent.append(done);
   }
 }
 const petPanel = document.createElement("div");
@@ -5848,7 +5982,8 @@ window.onblur = () => (keysDown = {});
 function begin() {
   active = true;
   guise = S.name;
-  adopt(petNames[S.buddy] ? S.buddy : 0);
+  petStyles = S.petStyles || {};
+  adopt([1, 2, 3].includes(S.buddy) ? S.buddy : 0);
   look = S.look;
   dress();
   angle = 0;
@@ -5875,6 +6010,7 @@ $("start").onsubmit = (e) => {
     user: name,
     look,
     buddy: companion?.kind || 0,
+    petStyles,
     cwd: home(name),
     host: "shellwood",
     shellwood: newHost(name),
@@ -5969,6 +6105,11 @@ function frame(now) {
   }
   animateFish(t);
   animateBuddy(t, dt);
+  if (!petTag.hidden) {
+    tagPoint.copy(buddy.position).project(cam);
+    petTag.style.left = (1 + tagPoint.x) * 50 + "%";
+    petTag.style.top = (1 - tagPoint.y) * 50 + "%";
+  }
   wildlife(t);
   renderer.render(scene, cam);
 }
