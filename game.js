@@ -694,7 +694,38 @@ ball(tuxBody, gold, 0, 0.08, 0.555, 0.135, 0.072, 0.12);
 cyl(tuxHat, 0x24bfc3, 0, 0, 0, 0.42, 0.35, 0.12);
 star(tuxHat, 0, 0.24, 0, 0.16);
 
+// A damped spring for each axis. Moving the head displaces the hat in
+// the opposite direction. Limit travel so the brim stays on Tux's head.
+function hatSpring(limit, frequency, damping) {
+  let offset = 0,
+    velocity = 0;
+  return (motion, dt) => {
+    // Substep even on slow frames, spreading the head motion over the frame.
+    const steps = Math.max(1, Math.ceil(dt * 180));
+    const h = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      offset -= motion / steps;
+      velocity -= (frequency * frequency * offset + damping * velocity) * h;
+      offset += velocity * h;
+      if (Math.abs(offset) > limit) {
+        offset = Math.sign(offset) * limit;
+        if (offset * velocity > 0) velocity *= -0.2;
+      }
+    }
+    return offset;
+  };
+}
+const hatPitch = hatSpring(0.2, 19, 13),
+  hatRoll = hatSpring(0.26, 25, 23),
+  hatTwist = hatSpring(0.32, 20, 15),
+  hatBounce = hatSpring(0.058, 33, 26);
+
 function animateTux(dx, dz, dt, t) {
+  if (dt <= 0) return;
+  const oldHeight = tuxBody.position.y;
+  const oldPitch = tuxBody.rotation.x,
+    oldRoll = tuxBody.rotation.z;
+  const oldYaw = pet.rotation.y + tuxBody.rotation.y;
   const distance = Math.hypot(dx, dz);
   const moving = distance > dt * 0.25 && dt > 0;
   if (moving) {
@@ -726,7 +757,14 @@ function animateTux(dx, dz, dt, t) {
     0.32 * peek,
     0.17 * rock - 0.14 * peek,
   );
-  tuxHat.rotation.z = -0.08 * step;
+  const yawChange = pet.rotation.y + tuxBody.rotation.y - oldYaw;
+  tuxHat.rotation.set(
+    hatPitch(tuxBody.rotation.x - oldPitch, dt),
+    hatTwist(0.43 * yawChange, dt),
+    hatRoll(0.75 * (tuxBody.rotation.z - oldRoll) + 0.12 * yawChange, dt),
+  );
+  tuxHat.position.y =
+    0.58 + hatBounce(0.65 * (tuxBody.position.y - oldHeight), dt);
   for (const { side, foot, eye, wing } of tuxLimbs) {
     const lift = Math.max(0, side * rock);
     foot.position.y = 0.11 + 0.19 * lift;
