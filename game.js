@@ -6107,7 +6107,8 @@ $("line").onsubmit = async (ev) => {
   let input = $("cmd"),
     v = input.value.trim();
   if (!v) {
-    if (!interior) knockNearest();
+    if (interior) roomWalk();
+    else knockNearest();
     return;
   }
   historyList.push(v);
@@ -6134,8 +6135,10 @@ $("cmd").onkeydown = (e) => {
     $("cmd").value = historyList[cursor] || "";
   }
   if (e.key === "Escape") {
-    if (interior) leaveInterior();
-    else walkMode();
+    if (interior) {
+      e.preventDefault();
+      roomWalk();
+    } else walkMode();
   }
 };
 function mapView() {
@@ -6585,6 +6588,7 @@ window.addEventListener("keydown", (e) => {
     if (!edit && e.key === "q") $("modal").close();
     return;
   }
+  if (interior) return;
   if (document.activeElement === $("cmd")) {
     if (
       lesson()?.[1].startsWith("@") &&
@@ -6597,7 +6601,6 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (e.target?.closest?.("button,select")) return;
-  if (interior) return;
   if (e.key === "Enter") {
     e.preventDefault();
     if (!e.repeat && walking && knockNearest()) return;
@@ -6642,6 +6645,24 @@ body.indoors #pins,body.indoors #hud>:not(#terminal):not(#notice),body.indoors #
 body.indoors #terminal{width:min(96%,720px);left:50%;transform:translateX(-50%);bottom:6px;padding:8px 12px}
 body.indoors #log{height:min(8vh,70px)}
 @media(max-height:520px){body.indoors #log,body.indoors #terminal>.row:first-child{display:none}#roomUI button{padding:5px 8px;font-size:12px}}
+#roomUI .object{transform:translate(-50%,-80%)!important;width:min(26vw,18vh);font-size:clamp(11px,1.8vh,15px);padding:5px 3px}
+#roomUI .object.near{background:#ffcf62;outline:3px solid #fff5ca;box-shadow:0 0 22px #ffd258}
+#roomHint{font-size:clamp(12px,2vh,16px);margin:3px auto;max-width:96%;text-shadow:0 1px 3px #111}
+#roomTop{z-index:1;top:1%}
+#roomTop button{padding:5px 10px;max-width:33vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#roomTrace{position:absolute;bottom:calc(175px + var(--barHeight,32px));left:50%;transform:translateX(-50%);font:700 14px monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:#a6ffd8;background:#1c2039eb;border-radius:10px;padding:5px 12px;width:max-content;max-width:90vw}
+#roomTrace:empty{display:none}
+#roomPad{display:none;position:absolute;bottom:calc(184px + var(--barHeight,32px));left:10px;grid-template-columns:repeat(3,37px);gap:2px}
+#roomPad button{touch-action:none;margin:0;padding:7px 0;user-select:none}
+#roomPad button:first-child{grid-column:2}
+#roomPad button:nth-child(2){grid-column:1}
+#roomPad button:last-child{grid-column:1/4;background:#ffcf62}
+body.indoors #terminal{max-height:calc(30vh - 10px)}
+body.indoors #log{display:block;height:clamp(38px,7vh,72px);font-size:13px}
+body.indoors #terminal.compact #log{display:none}
+@media(pointer:coarse),(max-width:700px){#roomPad{display:grid}#roomTrace{left:65%;max-width:60vw;font-size:12px}}
+@media(max-height:740px){body.indoors #terminal>.row:first-child{display:none}#roomTrace{bottom:calc(111px + var(--barHeight,32px))}#roomPad{bottom:calc(111px + var(--barHeight,32px))}}
+@media(max-height:520px){#roomTop strong{font-size:14px}#roomHint{margin:0}#roomTop button{padding:3px 8px}#roomTrace{bottom:calc(80px + var(--barHeight,32px));font-size:11px;padding:2px 5px}body.indoors #log{height:21px;margin:1px}#roomPad{bottom:calc(74px + var(--barHeight,32px))}}
 `;
 document.head.append(roomStyle);
 $("hud").before(roomUI);
@@ -6663,7 +6684,7 @@ roomScene.add(new T.HemisphereLight(0xfff3cd, 0xffd2b4, 2.05));
 const lamp = new T.DirectionalLight(0xfff1d6, 2.3);
 lamp.position.set(-6, 10, 7);
 roomScene.add(lamp);
-roomCam.position.set(0, 7, 17);
+roomCam.position.set(0, 11, 16);
 roomCam.lookAt(0, 1.8, 0);
 function doorAccess(pathname, listing = false) {
   const { fs, users } = host();
@@ -6778,43 +6799,111 @@ function knock([v, x, z, title]) {
   $("doorBack").onclick = () => $("modal").close();
   (reason ? $("doorBack") : enter).focus();
 }
+// Object interactions mirror shell operations without submitting graded answers.
+// Never parse a filename as a command, even if it contains shell punctuation.
+function roomArg(v) {
+  const value = v.startsWith("-") ? "./" + v : v;
+  return /^[a-zA-Z0-9_.\/-]+$/.test(value)
+    ? value
+    : "'" + value.replaceAll("'", "'\\''") + "'";
+}
+function roomTrace(commands, result = "") {
+  const text = commands.map((command) => "$ " + command).join("\n");
+  log(text + (result ? "\n" + result : ""));
+  if (interior) {
+    interior.trace = text.replaceAll("\n", "    ");
+    const ribbon = $("roomTrace");
+    if (ribbon) ribbon.textContent = interior.trace;
+  }
+}
+function roomWalk() {
+  if (!interior) return;
+  keysDown = {};
+  walking = true;
+  document.activeElement?.blur();
+}
 function openObject(v) {
+  const from = S.cwd,
+    entry = !interior;
+  const operand = entry
+    ? v
+    : v === parent(from)
+      ? ".."
+      : parent(v) === from
+        ? base(v)
+        : v;
+  const ref = roomArg(operand);
   try {
-    const [pathName, f] = doorAccess(v, true);
+    const [resolved, f] = doorAccess(v, true);
     if (f.text !== null) {
-      if (
+      const limited =
         typeof level === "function" &&
         level() < (unlocks.cat ?? 4) &&
-        !pathName.startsWith("/proc/")
-      )
-        return showRecord(
-          v,
-          "File • mode " +
-            f.mode +
-            " • owner " +
-            f.owner +
-            "\nReading text opens in Level 4.",
-        );
-      return showRecord(v, f.text || "(empty file)");
+        !resolved.startsWith("/proc/");
+      const node = host().fs[v] || f;
+      const describe = limited || !!f.archive;
+      const type = node.link
+        ? "symbolic link to " + node.link
+        : f.archive
+          ? f.z
+            ? "gzip compressed archive"
+            : "tar archive"
+          : f.text
+            ? "text"
+            : "empty";
+      const text = describe
+        ? operand +
+          ": " +
+          type +
+          (limited ? "\nReading text opens in Level 4." : "")
+        : f.text;
+      roomTrace([(describe ? "file " : "cat ") + ref], text);
+      if (interior) {
+        interior.record = { path: v, text: text || "(empty file)" };
+        $("readFull").hidden = false;
+        $("readFull").textContent = "Read " + base(v);
+        roomWalk();
+      } else showRecord(v, text || "(empty file)");
+      return;
     }
-    if (S.cwd !== v) {
-      S.prev = S.cwd;
+    if (from !== v) {
+      S.prev = from;
       S.cwd = v;
-      log("$ cd " + quotePath(v));
     }
+    const names = Object.keys(host().fs)
+      .filter((k) => k !== "/" && parent(k) === resolved)
+      .map(base)
+      .sort();
     interior = { page: 0, host: S.host, ch: S.ch, location: v };
     document.body.classList.add("indoors");
     roomUI.hidden = false;
     petTag.hidden = true;
+    $("terminal").classList.remove("compact");
     knockButton.textContent = "Outside";
-    walking = false;
-    keysDown = {};
+    roomWalk();
     refresh(true);
+    if (from === v) roomTrace(["pwd"], v);
+    roomTrace(
+      from === v ? ["ls -A"] : ["cd " + ref, "ls -A"],
+      names.join("  "),
+    );
   } catch (e) {
-    showRecord(v, e.message);
+    const cmd = host().fs[v]?.text === null ? "cd " : "cat ";
+    roomTrace([cmd + ref], e.message);
+    if (!interior) showRecord(v, e.message);
+    else {
+      interior.error = e.message;
+      interior.errorUntil = last + 3200;
+    }
   }
 }
 function leaveInterior() {
+  if (interior) {
+    player.add(body);
+    body.position.set(0, 0, 0);
+  }
+  walking = false;
+  keysDown = {};
   interior = null;
   roomUI.hidden = true;
   roomUI.replaceChildren();
@@ -6823,7 +6912,6 @@ function leaveInterior() {
   displayPetStyle();
   if (!$("modal").open) $("cmd").focus();
 }
-
 function syncInterior() {
   if (
     interior.host !== S.host ||
@@ -6844,6 +6932,8 @@ function syncInterior() {
   if (interior.location !== S.cwd) {
     interior.location = S.cwd;
     interior.page = 0;
+    interior.pos = null;
+    interior.trace = "";
   }
   const fs = host().fs;
   const items = Object.keys(fs)
@@ -6912,34 +7002,68 @@ function syncInterior() {
   box(furnishings, trim, 0, 0.146, 1.25, 10, 0.041, 3.25);
   for (const z of [-0.21, 2.71])
     box(furnishings, gold, 0, 0.18, z, 9.75, 0.03, 0.077);
-  function sliceOffset() {
-    return items.length - interior.page * 3 === 2 ? 0 : -2.24;
-  }
-  const avatar = body.clone();
+  const avatar = group(furnishings);
   avatar.scale.setScalar(0.59);
-  avatar.rotation.y = 0;
-  avatar.position.set(sliceOffset(), 0.13, 1.7);
-  furnishings.add(avatar);
+  avatar.add(body);
   interior.avatar = avatar;
   interior.targets = [];
+  interior.pending = null;
+  interior.goal = null;
+  interior.record = null;
   const slice = items.slice(3 * interior.page, 3 * interior.page + 3);
   if (!slice.length) top.firstChild.textContent += "  ·  Empty";
+  if (!interior.pos)
+    interior.pos = new T.Vector3(slice.length === 2 ? -2.275 : 0, 0.19, 2.15);
+  avatar.position.copy(interior.pos);
+  // The threshold at the front leads to the parent directory.
+  box(furnishings, wood, 0, 0.19, 3.62, 3.05, 0.12, 0.7);
+  for (const side of [-1, 1])
+    box(
+      furnishings,
+      gold,
+      side * 0.215,
+      0.269,
+      3.59,
+      0.55,
+      0.048,
+      0.11,
+    ).rotation.y = side * 0.56;
+  const read = control("Read file", () => {
+    const r = interior.record;
+    if (r) showRecord(r.path, r.text);
+  });
+  read.id = "readFull";
+  read.hidden = true;
+  const hint = document.createElement("div");
+  hint.id = "roomHint";
+  hint.setAttribute("aria-live", "polite");
+  top.append(hint);
+  const trace = document.createElement("div");
+  trace.id = "roomTrace";
+  trace.textContent = interior.trace || "";
+  roomUI.append(trace);
   slice.forEach((item, i) => {
     const x = 4.55 * (i - (slice.length - 1) / 2),
-      obj = group(furnishings, x, 0.13, -1.77);
+      obj = group(furnishings, x, 0.13, -2.13);
     const f = fs[item],
       directory = f.text === null;
-    let kind;
-    if (directory && depth < 2) {
-      kind = "Room";
+    let kind, pose;
+    if (directory && depth === 1) {
+      kind = "Door";
       box(obj, wood, 0, 1.72, 0, 2.75, 3.44, 0.5);
       box(obj, ivory, 0, 1.63, 0.26, 2.39, 3.26, 0.15);
-      box(obj, 0x376277, 0, 1.55, 0.39, 2.05, 3.1, 0.13);
-      star(obj, 0, 2.42, 0.52, 0.41);
-      ball(obj, gold, 0.68, 1.35, 0.56, 0.14);
+      box(obj, ink, 0, 1.56, 0.36, 2.12, 3.12, 0.06);
+      const hinge = group(obj, -1.03, 0, 0.46);
+      box(hinge, 0x376277, 1.03, 1.55, 0, 2.05, 3.1, 0.13);
+      for (const y of [0.78, 2.29])
+        box(hinge, 0x457e85, 1.03, y, 0.08, 1.64, 1.23, 0.04);
+      star(hinge, 1.03, 2.34, 0.13, 0.41);
+      ball(hinge, gold, 1.73, 1.38, 0.16, 0.14);
+      pose = (u) => (hinge.rotation.y = -1.33 * u);
     } else if (directory && depth === 2) {
-      kind = "Shelf";
+      kind = "Cabinet";
       box(obj, wood, 0, 1.55, 0, 3.03, 3.1, 0.66);
+      const panels = [];
       for (let j = 0; j < 3; j++) {
         box(obj, ivory, 0, 0.18 + j, 0.42, 3.03, 0.13, 0.75);
         for (let k = -3; k <= 3; k++) {
@@ -6956,13 +7080,42 @@ function syncInterior() {
           );
         }
       }
-    } else if (directory) {
-      kind = "Cabinet";
-      box(obj, wood, 0, 1.22, 0, 3, 2.44, 1.26);
-      for (let j = 0; j < 3; j++) {
-        box(obj, 0xe2a467, 0, 0.46 + j * 0.76, 0.68, 2.72, 0.62, 0.16);
-        ball(obj, gold, 0, 0.46 + j * 0.76, 0.82, 0.18, 0.09, 0.12);
+      for (const side of [-1, 1]) {
+        const hinge = group(obj, side * 1.5, 0, 0.84);
+        box(hinge, 0xad623c, -side * 0.74, 1.56, 0, 1.46, 3.06, 0.13);
+        for (const y of [0.87, 2.27])
+          box(hinge, 0xe6a466, -side * 0.74, y, 0.087, 1.17, 1.11, 0.064);
+        ball(hinge, gold, -side * 1.25, 1.53, 0.17, 0.115);
+        panels.push(hinge);
       }
+      pose = (u) => {
+        panels[0].rotation.y = -1.49 * u;
+        panels[1].rotation.y = 1.49 * u;
+      };
+    } else if (directory || depth > 1) {
+      kind = directory ? "Drawer" : "File drawer";
+      box(obj, wood, 0, 1.22, 0, 3, 2.44, 1.26);
+      const slide = group(obj, 0, 0, 0);
+      for (let j = 0; j < 3; j++) {
+        const face = j === 2 ? slide : obj;
+        box(
+          face,
+          j === 2 ? 0xffbf70 : 0xcd8550,
+          0,
+          0.46 + j * 0.76,
+          0.68,
+          2.72,
+          0.62,
+          0.16,
+        );
+        ball(face, gold, 0, 0.46 + j * 0.76, 0.82, 0.18, 0.09, 0.12);
+      }
+      box(slide, wood, 0, 1.74, 0.08, 2.58, 0.095, 1.13);
+      for (const side of [-1, 1])
+        box(slide, wood, side * 1.24, 1.98, 0.08, 0.11, 0.49, 1.12);
+      for (let j = 0; j < 4; j++)
+        box(slide, j % 2 ? ivory : jade, 0, 2.04, 0.15 * j, 1.84, 0.55, 0.052);
+      pose = (u) => (slide.position.z = 1.06 * u);
     } else {
       kind = f.link ? "Link" : "File";
       for (const s of [-1, 1])
@@ -6983,72 +7136,247 @@ function syncInterior() {
           0.028,
         );
       ball(page, copper, 0.36, -0.55, 0.111, 0.139);
+      pose = (u) => (page.position.y = 2.31 + 0.55 * u);
     }
     const btn = document.createElement("button");
     btn.className = "object";
     btn.textContent = kind + " · " + base(item);
     btn.title = item;
     const destination = S.cwd + "/" + base(item);
-    btn.onclick = () => openObject(destination);
     const surface = document.createElement("button");
     surface.tabIndex = -1;
     surface.setAttribute("aria-hidden", "true");
     surface.style.cssText =
       "position:absolute;background:transparent;transform:translate(-50%,-100%);margin:0;cursor:pointer;padding:0";
     surface.title = item;
-    surface.onclick = btn.onclick;
+    const target = { x, btn, surface, destination, pose, kind, open: 0 };
+    btn.onclick = surface.onclick = () => {
+      if (!interior.pending) {
+        roomWalk();
+        interior.goal = target;
+      }
+    };
     roomUI.append(surface, btn);
-    interior.targets.push({ x, btn, surface });
+    interior.targets.push(target);
   });
+  installPad();
 }
-window.addEventListener("keydown", (ev) => {
+const indoorKeys = [
+  "w",
+  "a",
+  "s",
+  "d",
+  "arrowleft",
+  "arrowright",
+  "arrowdown",
+  "arrowup",
+];
+function installPad() {
+  const pad = document.createElement("div");
+  pad.id = "roomPad";
+  for (const [key, label] of [
+    ["w", "↑"],
+    ["a", "←"],
+    ["s", "↓"],
+    ["d", "→"],
+    ["enter", "Open"],
+  ]) {
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.setAttribute(
+      "aria-label",
+      {
+        w: "Walk forward",
+        a: "Walk left",
+        s: "Walk back",
+        d: "Walk right",
+        enter: "Open nearby object",
+      }[key],
+    );
+    if (key === "enter")
+      b.onclick = () => {
+        roomWalk();
+        interactInside();
+      };
+    else {
+      b.onpointerdown = (e) => {
+        e.preventDefault();
+        roomWalk();
+        b.setPointerCapture(e.pointerId);
+        keysDown[key] = true;
+        interior.goal = null;
+      };
+      b.onlostpointercapture =
+        b.onpointerup =
+        b.onpointercancel =
+          () => delete keysDown[key];
+    }
+    pad.append(b);
+  }
+  roomUI.append(pad);
+}
+function nearbyObject() {
+  const p = interior.pos;
+  if (p.z > 2.87 && Math.abs(p.x) < 1.62) return { up: true };
+  return interior.targets.find(
+    (o) => Math.abs(p.x - o.x) < 1.85 && p.z <= 1.52,
+  );
+}
+function interactInside() {
+  if (!interior || interior.pending || $("modal").open) return;
+  const obj = nearbyObject();
+  if (obj?.up) {
+    openObject(parent(S.cwd));
+    return;
+  }
+  if (!obj) {
+    interior.error = "Move closer to a label or click it to walk there.";
+    interior.errorUntil = last + 2200;
+    return;
+  }
+  try {
+    doorAccess(obj.destination, true);
+  } catch {
+    openObject(obj.destination);
+    return;
+  }
+  keysDown = {};
+  interior.goal = null;
+  interior.errorUntil = 0;
+  angle = Math.PI;
+  interior.pending = obj;
+}
+$("cmd").addEventListener("focus", () => {
+  if (interior) {
+    walking = false;
+    keysDown = {};
+    interior.goal = null;
+    interior.pending = null;
+    interior.trace = "";
+    if ($("roomTrace")) $("roomTrace").textContent = "";
+  }
+});
+window.addEventListener("keydown", (e) => {
   if (
     !interior ||
     $("modal").open ||
-    ev.target?.closest?.("input,textarea,select")
+    e.target?.closest?.("input,textarea,select") ||
+    document.activeElement === $("cmd")
   )
     return;
-  if (ev.key === "Escape") {
-    ev.preventDefault();
-    leaveInterior();
+  const key = e.key.toLowerCase();
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (key === "enter" && e.target?.closest?.("button")) return;
+  if (!indoorKeys.includes(key) && !["enter", "t", "escape"].includes(key))
+    return;
+  e.preventDefault();
+  if (key === "escape") {
+    if (!e.repeat) leaveInterior();
     return;
   }
-  if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") {
-    ev.preventDefault();
-    const list = interior.targets;
-    const idx = list.findIndex(({ btn }) => btn === document.activeElement);
-    if (list.length)
-      list[
-        idx < 0
-          ? 0
-          : (idx + (ev.key === "ArrowLeft" ? -1 : 1) + list.length) %
-            list.length
-      ].btn.focus();
+  if (key === "t") {
+    if (!interior.pending) $("cmd").focus();
+    return;
   }
+  if (key === "enter") {
+    if (!e.repeat) interactInside();
+    return;
+  }
+  if (interior.pending) return;
+  document.activeElement?.blur();
+  walking = true;
+  keysDown[key] = true;
+  interior.goal = null;
+  interior.errorUntil = 0;
 });
-function renderInterior(t) {
+function moveInside(dt, t) {
+  const r = interior,
+    p = r.pos,
+    old = p.clone();
+  const held = (a, b) => Number(!!(keysDown[a] || keysDown[b]));
+  let dx = held("d", "arrowright") - held("a", "arrowleft");
+  let dz = held("s", "arrowdown") - held("w", "arrowup");
+  if (r.goal) {
+    dx = r.goal.x - p.x;
+    dz = 0.52 - p.z;
+  }
+  if (!r.pending && walking) {
+    const distance = Math.hypot(dx, dz);
+    const step = distance
+      ? Math.min(r.goal ? distance : Infinity, dt * 4.85) / distance
+      : 0;
+    p.x = Math.max(-6.54, Math.min(6.54, p.x + step * dx));
+    // Keep a clear aisle in front of the opening doors and extended drawers.
+    p.z = Math.max(0.23, Math.min(3.44, p.z + step * dz));
+    if (r.goal && distance <= dt * 4.85 + 0.001) {
+      r.goal = null;
+      interactInside();
+    }
+  }
+  r.avatar.position.copy(p);
+  animateWizard(
+    p
+      .clone()
+      .sub(old)
+      .multiplyScalar(1 / 0.59),
+    dt,
+    t,
+  );
+  const near = nearbyObject();
+  for (const obj of r.targets) {
+    const opening = r.pending === obj;
+    obj.open = Math.max(
+      0,
+      Math.min(1, obj.open + dt * (opening ? 2.35 : -3.8)),
+    );
+    obj.pose(obj.open * obj.open * (3 - 2 * obj.open));
+    obj.btn.classList.toggle("near", near === obj);
+  }
+  const hint = !walking
+    ? "Esc to walk  ·  Enter to run your command"
+    : r.errorUntil > last
+      ? r.error
+      : r.pending
+        ? "Opening " + base(r.pending.destination) + "…"
+        : r.goal
+          ? "Walking to " + base(r.goal.destination)
+          : near?.up
+            ? "Enter · cd .."
+            : near
+              ? "Enter · Open " + base(near.destination)
+              : "WASD or arrows to walk  ·  Enter to open  ·  T to type";
+  const el = $("roomHint");
+  if (el.textContent !== hint) el.textContent = hint;
+  if (r.pending?.open === 1) {
+    const dest = r.pending.destination;
+    r.pending = null;
+    openObject(dest);
+  }
+}
+function renderInterior(t, dt) {
+  if (!$("modal").open) moveInside(dt, t);
+  if (!interior) return;
   const aspect = innerWidth / innerHeight;
-  const width = Math.max(16, aspect * 12.5),
+  const width = Math.max(16, aspect * 13.7),
     height = width / aspect;
   roomCam.left = -width / 2;
   roomCam.right = width / 2;
-  roomCam.top = height * 0.47;
-  roomCam.bottom = -height * 0.53;
+  roomCam.top = height * 0.46;
+  roomCam.bottom = -height * 0.54;
   roomCam.updateProjectionMatrix();
   roomCam.updateMatrixWorld();
-  interior.avatar.rotation.y = 0.24 * Math.sin(t * 1.6);
   for (const { x, btn, surface } of interior.targets) {
     const v = new T.Vector3(x, 0.16, -0.86).project(roomCam);
     surface.style.width = (100 * 3.46) / width + "%";
-    surface.style.height = (100 * 3.8) / height + "%";
+    surface.style.height = (100 * 4) / height + "%";
     surface.style.left = (1 + v.x) * 50 + "%";
     surface.style.top = (1 - v.y) * 50 + "%";
-    btn.style.left = (1 + v.x) * 50 + "%";
-    btn.style.top = (1 - v.y) * 50 + "%";
+    const label = new T.Vector3(x, 3.92, -2.1).project(roomCam);
+    btn.style.left = (1 + label.x) * 50 + "%";
+    btn.style.top = (1 - label.y) * 50 + "%";
   }
   renderer.render(roomScene, roomCam);
 }
-
 const citizens = group(scene),
   people = [],
   stories = [
@@ -7340,7 +7668,7 @@ function frame(now) {
     ratio = innerWidth / innerHeight;
   raceFrame(now);
   if (interior) {
-    renderInterior(t);
+    renderInterior(t, dt);
     return;
   }
   animateWizard(travel(dt, false), dt, t);
