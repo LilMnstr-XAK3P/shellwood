@@ -571,13 +571,33 @@ function wizard(root, colors) {
   cyl(hat, c, 0, 0.48, 0, 0.913, 1, 0.39, 18);
   cyl(hat, ink, 0, 0.23, 0, 0.89, 0.28, 0.746, 18);
   star(hat, 0, 0.236, 0.86, 0.267);
-  cyl(hat, c, 0.155, 1.14, 0, 0.44, 0.68, 0.14).rotation.z = -0.51;
-  cyl(hat, c, 0.53, 1.397, 0, 0.18, 0.56, 0).rotation.z = -1.61;
-  star(hat, 0.808, 1.27, 0, 0.19);
-  if (root === body) rig = { torso: p, hat, staff, limbs };
+  const tip = group(hat, 0, 0.84, 0);
+  cyl(tip, c, 0.155, 0.3, 0, 0.44, 0.68, 0.14).rotation.z = -0.51;
+  cyl(tip, c, 0.53, 0.557, 0, 0.18, 0.56, 0).rotation.z = -1.61;
+  star(tip, 0.808, 0.43, 0, 0.19);
+  if (root === body)
+    rig = {
+      torso: p,
+      hat,
+      tip,
+      staff,
+      limbs,
+      pitch: hatSpring(0.1, 22, 17),
+      roll: hatSpring(0.11, 20, 16),
+      twist: hatSpring(0.21, 21, 17),
+      lift: hatSpring(0.055, 32, 25),
+      bend: hatSpring(0.29, 16, 11),
+      curl: hatSpring(0.25, 18, 14),
+    };
 }
 
 function animateWizard(delta, dt, t) {
+  if (dt <= 0) return;
+  const { torso, hat, tip, staff, limbs } = rig;
+  const oldYaw = body.rotation.y + torso.rotation.y;
+  const oldPitch = torso.rotation.x,
+    oldRoll = torso.rotation.z;
+  const oldHeight = torso.position.y;
   const distance = delta.length(),
     moving = distance > 0.0001;
   if (active && moving) angle = Math.atan2(delta.x, delta.z);
@@ -600,7 +620,6 @@ function animateWizard(delta, dt, t) {
   const wave = phase * 2 * pi,
     sway = Math.sin(wave) * stride;
   const bounce = (1 - Math.cos(2 * wave)) * 0.5 * stride;
-  const { torso, hat, staff, limbs } = rig;
   const rise =
     bounce * (0.095 + 0.085 * run) + (1 - stride) * 0.021 * Math.sin(t * 2.8);
   torso.position.set(-0.054 * sway, rise, 0);
@@ -609,8 +628,29 @@ function animateWizard(delta, dt, t) {
     0.095 * Math.cos(wave) * stride,
     0.03 * sway,
   );
-  hat.rotation.z = -0.095 + 0.05 * Math.sin(wave - 0.6) * stride;
-  hat.rotation.x = -0.042 * Math.sin(2 * wave - 0.4) * stride;
+  // The fitted brim follows the head. The soft peak responds to the
+  // resulting brim motion with its own slower springs.
+  const yaw = body.rotation.y + torso.rotation.y - oldYaw;
+  const pitch = torso.rotation.x - oldPitch,
+    roll = torso.rotation.z - oldRoll;
+  const dy = rise - oldHeight;
+  const prevX = hat.rotation.x,
+    prevY = hat.rotation.y,
+    prevZ = hat.rotation.z;
+  const prevHeight = hat.position.y;
+  hat.rotation.set(
+    rig.pitch(0.8 * pitch + 0.26 * dy, dt),
+    rig.twist(0.32 * yaw, dt),
+    -0.095 + rig.roll(1.45 * roll + 0.09 * yaw, dt),
+  );
+  hat.position.y = 2.76 + rig.lift(0.46 * dy, dt);
+  const brimYaw = yaw + hat.rotation.y - prevY;
+  const brimRise = dy + hat.position.y - prevHeight;
+  tip.rotation.x = rig.bend(
+    pitch + hat.rotation.x - prevX - 0.25 * brimYaw,
+    dt,
+  );
+  tip.rotation.z = rig.curl(roll + hat.rotation.z - prevZ + 1.2 * brimRise, dt);
 
   for (const { side, foot, leg, arm } of limbs) {
     // The stance foot travels backward relative to the hips. The returning toe clears the ground.
