@@ -6298,6 +6298,9 @@ $("cmd").onkeydown = (e) => {
 function mapView() {
   modal(
     "<small>Walk to a landmark</small><h2>Village map</h2><p>Downtown is north of the castle. Choose a landmark, then press Enter near the door or use Knock. Type the command in the terminal to earn credit. Private homes require permission.</p>" +
+      (canSail()
+        ? '<button class="gold" onclick="setSail()">⛵ Sail to the islands · /mnt</button>'
+        : "") +
       places
         .map(
           ([v, x, z, n], i) =>
@@ -6957,6 +6960,12 @@ function knock([v, x, z, title]) {
   enter.hidden = !!reason;
   if (v === "/proc") enter.textContent = "Read the billboard";
   if (isGarden(v)) enter.textContent = "Go outside";
+  if (v === "/mnt" && canSail()) {
+    const sail = document.createElement("button");
+    sail.textContent = "⛵ Sail to the islands";
+    sail.onclick = setSail;
+    $("content").append(sail);
+  }
   enter.onclick = () => {
     $("modal").close();
     openObject(v);
@@ -8043,6 +8052,7 @@ function frame(now) {
   last = now;
   let t = now / 1000,
     ratio = innerWidth / innerHeight;
+  if (typeof voyage !== "undefined" && voyage) return voyage.render(t, dt);
   raceFrame(now);
   if (interior) {
     renderInterior(t, dt);

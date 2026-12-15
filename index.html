@@ -55,6 +55,13 @@ dialog{width:min(630px,94vw);max-height:90dvh;color:inherit}dialog::backdrop{bac
 @media(max-aspect-ratio:4/5){#race,#directions{top:34dvh;left:8px}#quest{max-height:25dvh}#profile{max-width:35%}#terminal #log{height:9vh}}
 #intro .lab{background:#e1f2df;color:#214740;padding:14px;border-radius:12px;font-size:15px}#race:not([hidden])~#quest{z-index:1}#hud:has(#race:not([hidden])) #directions{top:220px}
 #help pre{font-size:12px}#goal{overflow-wrap:anywhere}
+.sailing #hud,.sailing #pins{display:none!important}
+#voyage{position:fixed;inset:0;z-index:85;outline:none;touch-action:none;user-select:none;color:#fff8de}
+#seaTop,#seaBottom{position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:14px;align-items:center;justify-content:space-between;padding:7px 10px 7px 16px;background:#22223eea;border:2px solid #fff6d7;border-radius:22px;box-shadow:0 4px #17263b42;z-index:2;width:max-content;max-width:96vw;font-size:clamp(13px,1.55vw,17px)}
+#seaTop{top:9px}#seaBottom{bottom:calc(var(--barHeight,40px) + 8px)}
+#seaHint{max-width:min(62vw,440px)}#voyage button{color:#32263e;padding:7px 12px}#seaAction{max-width:34vw;background:#ffd462}
+#voyage .seaLabel{position:absolute;transform:translate(-50%,-10%);border-radius:40px;background:#fff3cf;border:2px solid #734330;box-shadow:0 3px #64312c55;font-size:clamp(12px,1.4vw,16px);white-space:nowrap;padding:4px 10px}
+@media(max-height:480px){#seaTop,#seaBottom{padding:3px 8px;font-size:12px}#seaTop{top:2px}#voyage button{padding:4px 6px}}
 </style>
 <body>
 <div id="pins"></div>
@@ -81,9 +88,10 @@ dialog{width:min(630px,94vw);max-height:90dvh;color:inherit}dialog::backdrop{bac
 new ResizeObserver(([entry]) => document.documentElement.style.setProperty("--barHeight", entry.target.offsetHeight + "px")).observe(document.getElementById("bottomBar"));
 </script>
 <script src="three.min.js"></script>
+<script src="voyage.js?v=sail1"></script>
 <link rel="preload" href="voices/tux-preview.mp3" as="fetch" crossorigin>
 <script src="sound.js?v=cast2"></script>
-<script src="game.js?v=travel1"></script>
+<script src="game.js?v=sail1"></script>
 <script>
 try {
   if(localStorage.getItem("shellwood-v1")){
