@@ -16,10 +16,10 @@ sun.castShadow = true;
 Object.assign(sun.shadow.camera, {
   left: -37,
   right: 37,
-  top: 38,
-  bottom: -38,
+  top: 72,
+  bottom: -72,
   near: 1,
-  far: 100,
+  far: 150,
 });
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.normalBias = 0.025;
@@ -172,7 +172,7 @@ function footprint(x, z, width, depth, porch = 0) {
 let permanentCount = 0,
   route = [];
 const ground = (x, z) => new T.Vector3(x, 0, z);
-const inTown = (p) => Math.abs(p.x) <= 23 && Math.abs(p.z) <= 24;
+const inTown = (p) => Math.abs(p.x) <= 23 && p.z >= -56 && p.z <= 24;
 const freePoint = (p) =>
   inTown(p) &&
   !buildings.some(
@@ -271,7 +271,7 @@ function navigateTo(x, z, jump) {
 function slide(p, dx, dz) {
   const dest = ground(
     Math.max(-23, Math.min(23, p.x + dx)),
-    Math.max(-24, Math.min(24, p.z + dz)),
+    Math.max(-56, Math.min(24, p.z + dz)),
   );
   if (clearSegment(p, dest)) return dest;
   // Resolve the two axes separately and keep tangential velocity.
@@ -433,17 +433,23 @@ for (let i = 0; i < 1700; i++) {
 for (let i = 0; i < 33; i++) {
   for (let s of [-1, 1]) {
     tree(s * (22 + rand() * 3), rand() * 51 - 26, 0.8 + rand() * 0.7);
-    tree(rand() * 50 - 25, s * (23 + rand() * 4), 0.85 + rand() * 0.46);
+    const edge = rand() * 50 - 25;
+    tree(
+      s < 0 && Math.abs(edge) < 5 ? edge + 11 : edge,
+      s < 0 ? -56 - rand() : 23 + rand() * 4,
+      0.85 + rand() * 0.46,
+    );
   }
 }
 for (let x of [-19, -10, -6, 6, 10, 19])
   for (let z of [-16, -5, 1, 12, 16])
-    tree(x === -19 && z === 1 ? -22 : x, z, 0.8 + rand() * 0.58);
+    if (z !== -5 || x !== 6)
+      tree(x === -19 && z === 1 ? -22 : x, z, 0.8 + rand() * 0.58);
 house(-13, 0, 0x3589a3);
 house(13, 0, 0xc95350);
-house(-14, 14, 0x8a559b);
+
 house(14, 14, 0xf3853c);
-house(-14, -14, 0x6576b6);
+
 house(14, -14, 0x389974);
 for (let x of [-21, 3]) fence(x, -3, 25);
 for (let s of [-1, 1]) {
@@ -464,6 +470,477 @@ for (let x = -2; x <= 2; x++)
     0,
     3,
   ).rotation.z = pi;
+// Downtown sits north of the castle. Coordinates are the walkable front steps.
+const downtown = [
+  [
+    "/boot",
+    0,
+    -51,
+    "City entrance",
+    "The gate opens at startup. Linux keeps boot files here, including the kernel image.",
+  ],
+  [
+    "/lib",
+    -15,
+    -43,
+    "Library",
+    "Shared libraries contain code that many programs can use. A single book can serve many readers.",
+  ],
+  [
+    "/media",
+    13,
+    -43,
+    "Market mall",
+    "Removable media such as USB drives can appear here when mounted. An empty mall means no shops are open.",
+  ],
+  [
+    "/usr",
+    -3,
+    -43,
+    "Program park",
+    "The paths lead to applications, libraries and shared data. Personal files live under /home.",
+  ],
+  [
+    "/usr/bin",
+    0,
+    -30,
+    "Park tool kiosk",
+    "A collection of executable programs. Look inside with ls /usr/bin.",
+  ],
+  [
+    "/var",
+    -15,
+    -29,
+    "Downtown courthouse",
+    "The courthouse keeps records that change as the town runs. Its records office at /var/log holds event logs.",
+  ],
+  [
+    "/var/log",
+    -21,
+    -29,
+    "Records office",
+    "System logs record events over time. Inspect the directory with ls /var/log.",
+  ],
+  [
+    "/tmp",
+    -6.5,
+    -29,
+    "Construction site",
+    "A workspace for temporary files. They may be cleared, so keep important work in your home.",
+  ],
+  [
+    "/bin",
+    6.5,
+    -29,
+    "Tool warehouse",
+    "Essential user commands such as ls and cp are stored here. On many systems /bin links to /usr/bin.",
+  ],
+  [
+    "/sbin",
+    14,
+    -29,
+    "Service warehouse",
+    "System administration tools live here. Some need elevated privileges to run.",
+  ],
+  [
+    "/mnt",
+    22,
+    -29,
+    "Seaport",
+    "Mounting attaches a filesystem to a directory. A ship docking here represents a volume arriving at /mnt.",
+  ],
+  [
+    "/etc",
+    -14,
+    -10,
+    "Engineering hall",
+    "The engineers keep system configuration here, including the host name and service settings.",
+  ],
+  [
+    "/proc",
+    7,
+    -9,
+    "System billboard",
+    "Read the information pages for a snapshot of this simulated Linux system.",
+  ],
+];
+const cityInfo = new Map(
+  downtown.map(([path, x, z, title, info]) => [path, { title, info }]),
+);
+// Use the same scene graph and collision footprints as the village.
+const slate = 0x385474,
+  ivory = 0xffedc8,
+  copper = 0xc55d42,
+  jade = 0x258b82,
+  glass = 0x8ad9df;
+box(world, 0x8bc95f, 0, -0.28, -42.5, 51, 0.55, 30);
+function avenue(x, z, w, d) {
+  box(world, 0xe7b978, x, w > d ? 0.011 : 0.019, z, w, 0.05, d).castShadow =
+    false;
+}
+for (const z of [-29, -43]) avenue(0, z, 46, 3.1);
+for (const x of [-9, 9]) avenue(x, -19, 3, 22);
+avenue(0, -42, 3.7, 30);
+for (const x of [-21, 21]) avenue(x, -36, 2, 15);
+function lot(x, z, w, d, h, color, trim) {
+  const p = group(world, x, 0, z);
+  footprint(x, z, w, d, 0.32);
+  box(p, color, 0, h / 2, 0, w, h, d);
+  box(p, slate, 0, 0.21, 0, w + 0.13, 0.42, d + 0.13);
+  box(p, trim, 0, h, 0, w + 0.44, 0.37, d + 0.44);
+  box(p, ivory, 0, h - 0.31, 0, w + 0.19, 0.21, d + 0.19);
+  return p;
+}
+function entrance(p, x, z) {
+  box(p, wood, x, 1.13, z, 1.55, 2.26, 0.22);
+  box(p, jade, x, 1.06, z + 0.08, 1.27, 2.11, 0.16);
+  box(p, gold, x, 0.94, z + 0.18, 0.12, 0.36, 0.1);
+  for (let i = 0; i < 2; i++)
+    box(
+      p,
+      ivory,
+      x,
+      0.1 + i * 0.16,
+      z + 0.4 - i * 0.2,
+      2.2 - i * 0.2,
+      0.2,
+      0.86 - i * 0.35,
+    );
+}
+function windowPane(p, x, y, z) {
+  box(p, wood, x, y, z, 1.13, 1.52, 0.18);
+  box(p, glass, x, y, z + 0.06, 0.91, 1.29, 0.13);
+  box(p, ivory, x, y, z + 0.14, 0.082, 1.33, 0.06);
+  box(p, ivory, x, y, z + 0.14, 0.94, 0.08, 0.06);
+}
+function crate(p, x, y, z) {
+  box(p, 0xb57346, x, y, z, 0.85, 0.85, 0.85);
+  for (const a of [-1, 1])
+    box(p, 0xf5bd76, x, y, z + 0.44, 0.1, 1.02, 0.055).rotation.z = a * 0.79;
+}
+function dial(p, x, y, z, r) {
+  const d = group(p, x, y, z);
+  d.rotation.x = pi / 2;
+  cyl(d, slate, 0, 0, 0, r, 0.21);
+  cyl(d, ivory, 0, 0.13, 0, r * 0.84, 0.09);
+  return d;
+}
+// Courthouse with a clock tower, a colonnade and a separate archive wing.
+{
+  const p = lot(-15, -33.4, 7.3, 4.4, 4, 0xf3bb86, slate);
+  entrance(p, 0, 2.22);
+  for (const s of [-1, 1]) {
+    windowPane(p, s * 2.41, 1.82, 2.21);
+    for (const x of [1.24, 3.26]) {
+      cyl(p, ivory, s * x, 1.93, 2.52, 0.226, 3.45, 0.195, 12);
+      for (const y of [0.34, 3.56]) cyl(p, gold, s * x, y, 2.52, 0.318, 0.19);
+    }
+    box(p, copper, s * 1.7, 4.66, 1, 3.83, 0.23, 3.41).rotation.z = -s * 0.33;
+  }
+  box(p, ivory, 0, 5.26, 1.04, 2.42, 2.48, 2.46);
+  const clock = dial(p, 0, 5.45, 2.38, 0.92);
+  for (let i = 0; i < 12; i++)
+    ball(
+      clock,
+      slate,
+      0.66 * Math.sin((i * pi) / 6),
+      0.19,
+      0.66 * Math.cos((i * pi) / 6),
+      0.045,
+    );
+  box(clock, ink, 0, 0.205, -0.25, 0.084, 0.05, 0.54);
+  box(clock, ink, 0.17, 0.21, 0.09, 0.42, 0.05, 0.084).rotation.y = -0.5;
+  cyl(p, jade, 0, 6.91, 1.04, 1.96, 1.25, 0.18, 4).rotation.y = pi / 4;
+  star(p, 0, 7.68, 1.04, 0.36);
+  const archive = lot(-21, -33, 3.4, 3.45, 2.96, 0xe49769, slate);
+  entrance(archive, 0, 1.75);
+  for (let j = 0; j < 3; j++) {
+    box(archive, wood, 0, 3.45 + j * 0.29, 0, 2.15, 0.26, 1.2);
+    box(archive, gold, 0, 3.45 + j * 0.29, 0.62, 0.57, 0.09, 0.07);
+  }
+}
+// Library book stacks and open book over the entrance.
+{
+  const p = lot(-15, -47.5, 8, 4.5, 4.24, 0x8e5161, 0x473860);
+  entrance(p, 0, 2.29);
+  for (const side of [-1, 1]) {
+    const x = side * 2.45;
+    box(p, wood, x, 1.99, 2.3, 2.43, 3.15, 0.19);
+    for (let j = 0; j < 3; j++) {
+      box(p, ivory, x, 0.57 + j, 2.5, 2.48, 0.085, 0.46);
+      for (let i = 0; i < 7; i++) {
+        const h = 0.57 + 0.095 * ((i + j) % 4);
+        box(
+          p,
+          [0xea7766, 0xdab345, 0x8ddbd5, 0x7192cb][(i + j) % 4],
+          x - 0.96 + i * 0.32,
+          0.63 + j + h / 2,
+          2.48,
+          0.278,
+          h,
+          0.27,
+        );
+      }
+    }
+    for (const [y, c] of [
+      [4.85, jade],
+      [4.98, ivory],
+    ])
+      box(p, c, side * 0.96, y, 0, 2.04, 0.18, 2.26).rotation.z = side * 0.32;
+  }
+  star(p, 0, 3.24, 2.42, 0.54);
+}
+// Two freight depots with rolling doors and exterior crates.
+for (const [x, paint, roof] of [
+  [6.5, 0x96cdc2, jade],
+  [14, 0xf4ac79, copper],
+]) {
+  const p = lot(x, -33, 5.45, 3.9, 3.05, paint, roof);
+  for (const s of [-1, 1]) {
+    box(p, roof, 1.44 * s, 3.67, 0, 3.27, 0.21, 4.36).rotation.z = -s * 0.36;
+    box(p, ivory, 2.39 * s, 1.51, 2, 0.23, 2.88, 0.18);
+  }
+  box(p, slate, 0, 1.18, 2, 2.56, 2.36, 0.15);
+  for (let j = 0; j < 7; j++)
+    box(p, 0x83a2b1, 0, 0.48 + 0.267 * j, 2.12, 2.28, 0.204, 0.12);
+  crate(p, -1.81, 0.45, 2.19);
+  if (x === 14) crate(p, -1.81, 1.31, 2.19);
+  ball(p, gold, 1.8, 2.18, 2.15, 0.25);
+}
+// Engineering hall with brass pipes and a turning cog.
+const engineering = lot(-14, -14, 5.3, 4.1, 3.75, 0x72b4bf, slate);
+entrance(engineering, 0, 2.08);
+const cog = group(scene, -14, 3.68, -11.7);
+cyl(cog, gold, 0, 0, 0, 0.84, 0.22, 0.84, 16).rotation.x = pi / 2;
+cyl(cog, slate, 0, 0, 0.14, 0.43, 0.16).rotation.x = pi / 2;
+for (let i = 0; i < 10; i++) {
+  const spoke = group(cog);
+  spoke.rotation.z = (i * pi) / 5;
+  box(spoke, gold, 0, 0.914, 0, 0.32, 0.35, 0.2);
+}
+for (const side of [-1, 1]) {
+  windowPane(engineering, side * 1.73, 1.63, 2.06);
+  cyl(engineering, copper, side * 1.83, 4.16, -0.55, 0.36, 2.34);
+  for (const y of [4.18, 5.31])
+    cyl(engineering, gold, side * 1.83, y, -0.55, 0.48, 0.22);
+}
+// A covered shopping arcade with three awnings and a glass dome.
+{
+  const p = lot(13, -47.5, 11, 4.6, 3.76, 0xffdab4, 0xb95067);
+  ball(p, glass, 0, 3.91, 0, 2.68, 1.63, 1.97, 2);
+  for (const side of [-1, 0, 1]) {
+    const c = [jade, copper, 0x9961be][side + 1];
+    for (let j = -3; j <= 3; j++)
+      box(
+        p,
+        j % 2 ? ivory : c,
+        side * 3.5 + j * 0.464,
+        2.71,
+        2.81,
+        0.461,
+        0.19,
+        1.41,
+      ).rotation.x = 0.36;
+    if (side === 0) entrance(p, 0, 2.32);
+    else {
+      box(p, slate, side * 3.5, 1.38, 2.32, 2.93, 1.95, 0.16);
+      box(p, glass, side * 3.5, 1.38, 2.44, 2.69, 1.75, 0.14);
+      for (let j = -1; j <= 1; j++)
+        box(
+          p,
+          j ? c : gold,
+          side * 3.5 + j * 0.8,
+          0.91,
+          2.62,
+          0.59,
+          0.64,
+          0.32,
+        );
+    }
+  }
+}
+// The startup gate spans the road, leaving the middle open.
+for (const s of [-1, 1]) {
+  const x = s * 3.48;
+  footprint(x, -54, 2.72, 2.72);
+  box(world, slate, x, 2, -54, 2.72, 4, 2.72);
+  cyl(world, jade, x, 4.99, -54, 2.41, 2.16, 0, 4).rotation.y = pi / 4;
+  star(world, x, 3, -52.57, 0.49);
+  box(world, slate, s * 15, 1.12, -54, 20.5, 2.24, 1.2);
+  footprint(s * 15, -54, 20.5, 1.2);
+  for (let j = 0; j < 10; j++)
+    box(world, ivory, s * (5.66 + 2 * j), 2.48, -54, 1.05, 0.5, 1.18);
+}
+box(world, wood, 0, 3.7, -54, 4.48, 0.91, 1.3);
+star(world, 0, 3.84, -53.29, 0.51);
+for (const s of [-1, 1])
+  for (const z of [-49, -51]) cyl(world, gold, s * 1.84, 0.46, z, 0.16, 0.96);
+// The park and its tool kiosk.
+for (const [x, z] of [
+  [-8, -48],
+  [-6, -49],
+  [4, -49],
+  [6, -46],
+  [-6, -36],
+  [4, -36],
+  [21, -47],
+  [-22, -46],
+  [-21, -37],
+  [21, -36],
+  [-18, -23],
+  [15, -23],
+  [19, -18],
+  [-11, -20],
+])
+  tree(x, z, 0.88);
+for (const side of [-1, 1]) {
+  const x = side * 3.8;
+  box(world, wood, x, 0.54, -45.7, 2.48, 0.19, 0.85);
+  box(world, wood, x, 0.99, -46.05, 2.48, 0.62, 0.14);
+  for (const s of [-1, 1])
+    box(world, slate, x + s * 0.86, 0.26, -45.7, 0.18, 0.53, 0.61);
+  footprint(x, -45.7, 2.42, 0.78);
+}
+for (let i = 0; i < 90; i++) {
+  const x = 2.4 + rand() * 4.6,
+    z = -48.7 + rand() * 8.6;
+  if (Math.abs(z + 43) > 1.75)
+    ball(
+      world,
+      [0xff799a, ivory, gold][i % 3],
+      i % 2 ? x : -x,
+      0.17,
+      z,
+      0.15,
+      0.2,
+      0.15,
+    );
+}
+const kiosk = group(world, 0, 0, -33.25);
+footprint(0, -33.25, 2.38, 1.88);
+for (const s of [-1, 1]) box(kiosk, wood, s, 1.2, 0, 0.19, 2.4, 0.19);
+box(kiosk, jade, 0, 0.64, 0, 2.33, 1.26, 1.65);
+box(kiosk, ivory, 0, 1.29, 0, 2.49, 0.12, 1.77);
+cyl(kiosk, 0xe8664d, 0, 2.83, 0, 2.08, 1.12, 0.1, 6);
+for (let i = -2; i <= 2; i++)
+  box(
+    kiosk,
+    [slate, copper, gold][Math.abs(i)],
+    i * 0.39,
+    1.59,
+    0,
+    0.32,
+    0.48,
+    0.45,
+  );
+// Temporary construction yard.
+{
+  const p = group(world, -6.5, 0, -33);
+  footprint(-6.5, -33, 4.7, 3.7);
+  box(p, 0xb87f51, 0, 0.073, 0, 4.82, 0.14, 3.7);
+  for (let j = 0; j < 6; j++) {
+    box(p, gold, -1.4, 0.42 + j * 0.74, 0, 0.75, 0.73, 0.68);
+    box(p, slate, -1.4, 0.42 + j * 0.74, 0.36, 0.11, 0.93, 0.1).rotation.z =
+      j % 2 ? 0.76 : -0.76;
+  }
+  box(p, gold, -0.1, 4.58, 0, 5.66, 0.32, 0.62);
+  box(p, slate, -2.41, 4.25, 0, 0.81, 0.54, 0.8);
+  box(p, ink, 1.8, 3.38, 0, 0.055, 2.25, 0.055);
+  crate(p, 1.8, 2.1, 0);
+  for (let j = -2; j <= 2; j++) {
+    const x = 0.92 * j;
+    box(p, j % 2 ? ivory : gold, x, 0.84, 1.79, 0.92, 0.39, 0.17);
+    if (j % 2 === 0) box(p, wood, x, 0.42, 1.75, 0.15, 0.84, 0.15);
+    box(p, copper, x * 0.47, 0.34, 0.44, 0.85, 0.43, 0.54);
+  }
+  for (const x of [-2, 2]) {
+    cyl(p, 0xf67434, x, 0.42, 2.07, 0.34, 0.84, 0.055, 8);
+    cyl(p, ivory, x, 0.45, 2.07, 0.21, 0.14, 0.16, 8);
+  }
+}
+// Process board, with stacked notices and brass drawing pins.
+footprint(7, -11.95, 4.76, 0.53);
+for (const s of [-1, 1])
+  box(world, wood, 7 + s * 1.85, 1.82, -11.95, 0.25, 3.62, 0.25);
+box(world, wood, 7, 2.51, -11.95, 4.89, 2.88, 0.25);
+box(world, jade, 7, 2.51, -11.79, 4.62, 2.6, 0.14);
+box(world, slate, 7, 4, -11.95, 5.25, 0.23, 0.86);
+for (let j = -1; j <= 1; j++) {
+  const x = 7 + j * 1.4;
+  box(world, j === 0 ? 0xffdb81 : ivory, x, 2.49, -11.67, 1.17, 1.92, 0.1);
+  ball(world, copper, x, 3.36, -11.57, 0.089);
+  for (let k = 0; k < 5; k++)
+    box(
+      world,
+      slate,
+      x,
+      3.06 - k * 0.27,
+      -11.6,
+      k % 2 ? 0.63 : 0.89,
+      0.064,
+      0.04,
+    );
+}
+// The dock projects over the eastern shoreline.
+for (let i = 0; i < 14; i++)
+  box(
+    world,
+    i % 2 ? 0xbc8053 : 0xd99563,
+    23.47,
+    0.06,
+    -33.5 + i * 0.48,
+    5.51,
+    0.18,
+    0.456,
+  );
+for (const z of [-33.5, -30.48, -27.26]) {
+  cyl(world, wood, 25.98, 0.26, z, 0.19, 1.35);
+  cyl(world, ivory, 25.98, 0.86, z, 0.218, 0.16);
+}
+for (const x of [20.6, 21.58]) crate(world, x, 0.57, -32.41);
+footprint(21.1, -32.41, 1.85, 0.86);
+const ships = [0, 1].map((i) => {
+  const p = group(scene);
+  box(p, wood, 0, 0.42, 0, 2.06, 1.06, 4.1);
+  for (const s of [-1, 1]) {
+    ball(p, wood, 0, 0.45, s * 1.94, 1.04, 0.58, 1.16);
+    box(p, ivory, s * 1.04, 0.78, 0, 0.099, 0.18, 4.1);
+    for (let k = -1; k <= 1; k++)
+      ball(p, gold, s * 1.05, 0.37, k, 0.08, 0.15, 0.15);
+  }
+  cyl(p, wood, 0, 2.46, 0, 0.084, 3.7);
+  for (let j = 0; j < 9; j++) {
+    const w = (9 - j) * 0.28;
+    box(
+      p,
+      i ? 0xffa147 : ivory,
+      0.31 - 0.017 * (j - 4) ** 2,
+      1.43 + j * 0.29,
+      (2.55 - w) / 2 - 0.82,
+      0.102,
+      0.298,
+      w,
+    );
+  }
+  box(p, i ? jade : copper, 0, 4.28, 0.54, 0.1, 0.48, 1.16);
+  crate(p, 0, 1.38, -1.52);
+  return p;
+});
+function harborTime(t) {
+  cog.rotation.z = -t * 0.48;
+  ships.forEach((ship, i) => {
+    const phase = (t / 24 + i * 0.5) % 1;
+    const away = Math.max(0, (Math.cos(phase * 2 * pi) + 0.44) / 1.44);
+    ship.position.set(
+      27.82 + away * (i ? 3.5 : 5),
+      0.056 * Math.sin(t * 2.8 + i),
+      -30 + (i ? 1 : -1) * away * 14,
+    );
+    ship.rotation.y = (i ? pi : 0) + (i ? -1 : 1) * 0.57;
+    ship.rotation.z = 0.053 * Math.sin(t * 2.1 + i);
+  });
+}
+
 footprint(0, -20, 11, 5, 0.25);
 for (const x of [-5, 5]) footprint(x, -19, 3.6, 3.6);
 footprint(0, -21, 3.6, 3.6);
@@ -520,7 +997,7 @@ const shoal = [
     [-14, -3, 5, 12, 18].map((z, i) => [s * 26.85, z, -0.27, s, i * 1.2]),
   ),
   ...[-1, 1].flatMap((s) =>
-    [-15, 0, 14].map((x, i) => [x, s * 28.8, -0.27, s, i * 1.8]),
+    [-15, 0, 14].map((x, i) => [x, s < 0 ? -58.8 : 28.8, -0.27, s, i * 1.8]),
   ),
 ].map(([x, z, surface, dir, delay], i) => {
   const fish = group(scene),
@@ -846,15 +1323,6 @@ function randomize() {
 }
 function spin(s) {
   angle += (s * pi) / 3;
-}
-for (let [x, z, c] of [
-  [12, 4, 0xd74c62],
-  [-13, 18, 0x198993],
-  [0, -16, 0x6d458b],
-]) {
-  let n = group(scene, x, 0, z);
-  wizard(n, [0xd99668, 0xffdb89, c]);
-  n.scale.setScalar(0.72);
 }
 // Keep the navigation point on the ground while the body rocks over each foot.
 const tuxBody = group(pet, 0, 0.72, 0);
@@ -1682,6 +2150,60 @@ let S,
   active = false,
   edit = null,
   token = 0;
+// Add the same district to fresh systems and older checkpoints, once per host.
+function installDistrict(fs) {
+  if (fs["/usr/share/doc/shellwood/guide.txt"]) return;
+  function add(path, text = null, mode = text === null ? "755" : "644") {
+    fs[path] ??= { text, owner: "root", group: "root", mode };
+  }
+  for (const d of "lib bin sbin boot etc media mnt tmp usr usr/bin usr/share usr/share/doc usr/share/doc/shellwood proc proc/1 var var/log var/lib var/lib/registry var/lib/registry/wards var/cache etc/engineering etc/engineering/plans boot/grub lib/modules lib/modules/village".split(
+    " ",
+  ))
+    add("/" + d);
+  add(
+    "/usr/share/doc/shellwood/guide.txt",
+    "Welcome to Shellwood!\nTry pwd to learn where you are. Use cd .. to go up one directory.\n",
+  );
+  add(
+    "/var/lib/registry/wards/charter.txt",
+    "Village charter\nThe courthouse keeps changing records here. The log office records town events in /var/log.\n",
+  );
+  add("/var/log/messages", "Boot complete\n");
+  add("/etc/engineering/plans/bridge.conf", "bridge=north\nlanterns=on\n");
+  add("/etc/engineering/private", null, "700");
+  add("/etc/engineering/private/repairs", "Maintenance schedule\n", "600");
+  add("/boot/grub/grub.cfg", "default=0\n");
+  add("/boot/vmlinuz", "Village kernel image\n");
+  add("/lib/modules/village/lantern.ko", "Village driver\n");
+  for (const n of ["ls", "cp", "mv", "bash", "cat"])
+    add("/bin/" + n, "Program " + n + "\n", "755");
+  for (const n of ["fsck", "reboot", "ip"])
+    add("/sbin/" + n, "System tool " + n + "\n", "755");
+  add("/proc/cpuinfo", "", "444");
+  if (
+    fs["/proc/cpuinfo"].text === "Village system record\n" ||
+    !fs["/proc/cpuinfo"].text
+  )
+    fs["/proc/cpuinfo"].text =
+      "processor   0\nmodel name  Shellwood virtual CPU\n";
+  add(
+    "/proc/1/status",
+    "Name  systemd\nState S (sleeping)\nPid   1\nPPid  0\n",
+    "444",
+  );
+  add("/proc/meminfo", "MemTotal   4194304 kB\nMemFree    2097152 kB\n", "444");
+}
+function canUse(f, user, groups, bit) {
+  return (
+    user === "root" ||
+    !!(
+      Number(
+        f.mode[user === f.owner ? 0 : groups[user]?.includes(f.group) ? 1 : 2],
+      ) & bit
+    )
+  );
+}
+
 function newHost(user, remote = false) {
   let fs = {},
     users = { root: ["root"], [user]: [user, "sudo"] },
@@ -1728,6 +2250,7 @@ function newHost(user, remote = false) {
     );
     add(home + "/.seal", "The dawn signal belongs in /srv/beacon.\n", user);
   }
+  installDistrict(fs);
   return {
     fs,
     users,
@@ -2252,15 +2775,7 @@ function execute(line) {
   }
   function allow(v, bit, user = as) {
     let f = node(v);
-    if (
-      user !== "root" &&
-      !(
-        Number(
-          f.mode[user === f.owner ? 0 : users[user].includes(f.group) ? 1 : 2],
-        ) & bit
-      )
-    )
-      fail(v + ": Permission denied");
+    if (!canUse(f, user, users, bit)) fail(v + ": Permission denied");
   }
   function dir(v, bit = 1) {
     if (node(v).text !== null) fail(v + ": Not a directory");
@@ -2300,6 +2815,8 @@ function execute(line) {
   function login(user, where = S.host) {
     if (S.stack.length >= 10) fail("Use exit before opening more shells.");
     if (!Object.hasOwn(S[where].users, user)) fail("Unknown resident");
+    if (S[where].nologin?.includes(user))
+      fail("This service account has no login shell.");
     S.stack.push([S.user, S.cwd, S.host]);
     S.user = user;
     S.cwd = home(user);
@@ -2633,6 +3150,25 @@ function execute(line) {
     case "groupadd": {
       admin();
       let user = c === "useradd";
+      if (
+        user &&
+        a.length === 4 &&
+        b === "-r" &&
+        d === "-s" &&
+        ["/sbin/nologin", "/usr/sbin/nologin"].includes(e)
+      ) {
+        const n = a[3];
+        if (
+          !/^[a-z][a-z0-9_-]{0,15}$/.test(n) ||
+          n === "constructor" ||
+          groups.includes(n)
+        )
+          fail("Choose an unused account name.");
+        users[n] = [n];
+        groups.push(n);
+        (h.nologin ??= []).push(n);
+        break;
+      }
       need(user ? 2 : 1);
       let v = user ? d : b;
       if (
@@ -2811,9 +3347,8 @@ function landmarks() {
     [home(S.name) + "/garden", -14, 10, "Backyard"],
     ["/home/iris", 13, 4, "Iris"],
     ["/home/rowan", 14, 18, "Rowan"],
-    ["/etc", -14, -10, "Council"],
+    ...downtown,
     ["/srv", 14, -10, "Guild hall"],
-    ["/var", -14, 18, "Archives"],
     ["/home/nova", 6, 12, "Nova"],
     ["/home/elm", -6, 12, "Elm"],
   ].filter(([v]) => host().fs[v]);
@@ -2904,6 +3439,7 @@ function refresh(jump = false) {
   $("prompt").textContent =
     (S.cwd === home() ? "~" : S.cwd) + (S.user === "root" ? " #" : " $");
   places = landmarks();
+  extraDoors.length = 0;
   let [, x, z] =
     places
       .filter(([p]) => S.cwd === p || S.cwd.startsWith(p + "/"))
@@ -2927,8 +3463,10 @@ function refresh(jump = false) {
           : v === home(S.name) + "/garden"
             ? "~/garden"
             : v;
-    el.title = n + " • Walk here";
-    el.onclick = () => visit(v);
+    if (v === S.cwd && cityInfo.has(v))
+      el.textContent = v + " · " + (v === "/proc" ? "Read" : "Knock");
+    el.title = n + " • Walk here or knock at the door";
+    el.onclick = () => approach(v);
     $("pins").append(el);
     return [
       el,
@@ -2947,6 +3485,7 @@ function refresh(jump = false) {
         parent(v) === home(S.name) + "/garden" ||
         (parent(v) === S.cwd &&
           v !== "/" &&
+          !cityInfo.has(S.cwd) &&
           ![home(S.name), "/", "/home"].includes(S.cwd)),
     )
     .slice(0, 8)
@@ -2958,6 +3497,7 @@ function refresh(jump = false) {
           1 +
           Math.floor(i / 4) * 1.5;
       if (fs[v].text === null) {
+        extraDoors.push([v, a, b + 1.5, base(v)]);
         footprint(a, b, 1.25, 1.25, 0.05);
         box(props, wood, a, 0.66, b, 1.25, 1.3, 1.25);
         cyl(props, 0xd85847, a, 1.63, b, 1.14, 0.87, 0, 4).rotation.y = pi / 4;
@@ -2975,7 +3515,16 @@ function refresh(jump = false) {
       cyl(props, 0x795dad, a, 2.74, 10, 2.6, 1.69, 0, 4).rotation.y = pi / 4;
       box(props, wood, a, 0.8, 11, 0.86, 1.6, 0.12);
     }
+  const extra = extraDoors.find(
+    ([path]) => S.cwd === path || S.cwd.startsWith(path + "/"),
+  );
+  if (extra) {
+    x = extra[1];
+    z = extra[2];
+  }
   navigateTo(x, z, jump);
+  placeNeighbors();
+  if (interior) syncInterior();
   S.buddy = companion?.kind || 0;
   S.petStyles = petStyles;
   pet.visible = S.ch >= 2;
@@ -3066,7 +3615,10 @@ $("line").onsubmit = async (ev) => {
   ev.preventDefault();
   let input = $("cmd"),
     v = input.value.trim();
-  if (!v) return;
+  if (!v) {
+    if (!interior) knockNearest();
+    return;
+  }
   historyList.push(v);
   cursor = historyList.length;
   input.value = "";
@@ -3084,11 +3636,14 @@ $("cmd").onkeydown = (e) => {
     );
     $("cmd").value = historyList[cursor] || "";
   }
-  if (e.key === "Escape") walkMode();
+  if (e.key === "Escape") {
+    if (interior) leaveInterior();
+    else walkMode();
+  }
 };
 function mapView() {
   modal(
-    "<small>Walk to a landmark</small><h2>Village map</h2><p>Travel changes your directory. Type the command in the terminal to earn credit. Private homes require permission.</p>" +
+    "<small>Walk to a landmark</small><h2>Village map</h2><p>Downtown is north of the castle. Choose a landmark, then press Enter near the door or use Knock. Type the command in the terminal to earn credit. Private homes require permission.</p>" +
       places
         .map(
           ([v, x, z, n], i) =>
@@ -3494,7 +4049,7 @@ petPicker(petPanel, 0);
 adopt(0);
 function settings() {
   modal(
-    '<h2>Village menu</h2><div id="petMenu"></div><p>Progress saves in this browser when storage is available. This is a teaching simulation. Commands never reach your machine or a real server.</p><p>Talk to the nearest villager for tips. Click landmarks to travel. Press Walk and use WASD or arrows, then Enter to type. Use the map to return to a directory.</p><button onclick="restartChapter()">Restart chapter</button><button onclick="downloadSave()">Export progress record</button><button onclick="if(confirm(\'Erase this adventure and create a new avatar?\')){localStorage.removeItem(key);location.reload()}">New adventure</button><p><button onclick="$(\'modal\').close()">Back to village</button></p>',
+    '<h2>Village menu</h2><div id="petMenu"></div><p>Progress saves in this browser when storage is available. This is a teaching simulation. Commands never reach your machine or a real server.</p><p>Talk to the nearest villager for tips. Click landmarks to travel. Press Enter near a door or choose Knock to look inside. Press Walk and use WASD or arrows, then Enter to knock. Use the map to return to a directory.</p><button onclick="restartChapter()">Restart chapter</button><button onclick="downloadSave()">Export progress record</button><button onclick="if(confirm(\'Erase this adventure and create a new avatar?\')){localStorage.removeItem(key);location.reload()}">New adventure</button><p><button onclick="$(\'modal\').close()">Back to village</button></p>',
   );
   petPicker($("petMenu"), companion?.kind || 0);
 }
@@ -3521,11 +4076,13 @@ function downloadSave() {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 function walkMode() {
+  if (interior) leaveInterior();
   document.activeElement?.blur();
   walking = true;
   $("cmd").blur();
   target.copy(player.position);
-  notify("WASD / arrows to stroll • Enter to type");
+  route.length = 0;
+  notify("WASD / arrows to stroll • Enter to knock");
 }
 window.addEventListener("keydown", (e) => {
   if (!active) return;
@@ -3534,15 +4091,663 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (document.activeElement === $("cmd")) return;
+  if (e.target?.closest?.("button,select")) return;
+  if (interior) return;
   if (e.key === "Enter") {
     e.preventDefault();
+    if (!e.repeat && walking && knockNearest()) return;
     walking = false;
     $("cmd").focus();
   } else if (walking) keysDown[e.key.toLowerCase()] = true;
 });
 window.addEventListener("keyup", (e) => delete keysDown[e.key.toLowerCase()]);
 window.onblur = () => (keysDown = {});
+const extraDoors = [];
+let interior = null;
+const roomUI = document.createElement("div"),
+  roomStyle = document.createElement("style");
+roomUI.id = "roomUI";
+roomUI.hidden = true;
+roomStyle.textContent = `
+#terminal{background:rgba(25,24,45,.83);text-shadow:0 1px 2px #13112b}
+#terminal>.row:first-child{flex-wrap:wrap;gap:5px}
+#terminal button{text-shadow:none}
+#roomUI{position:fixed;inset:0;pointer-events:none;text-align:center;color:#fff9e0}
+#roomUI button{pointer-events:auto;margin:3px;padding:7px 12px;font-size:14px}
+#roomTop{position:absolute;top:2%;left:4%;width:92%;text-align:center}
+#roomTop strong{display:block;font:900 18px N,sans-serif;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#roomUI .object{position:absolute;width:min(27vw,206px);margin:0;transform:translate(-50%,0)!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:2px solid #473848;box-shadow:0 3px #473848}
+#roomUI button:focus-visible{outline:4px solid #ffcb58}
+body.indoors #pins,body.indoors #hud>:not(#terminal):not(#notice),body.indoors #breadcrumb,body.indoors #terminal button[onclick="walkMode()"]{display:none!important}
+body.indoors #terminal{width:min(96%,720px);left:50%;transform:translateX(-50%);bottom:6px;padding:8px 12px}
+body.indoors #log{height:min(8vh,70px)}
+@media(max-height:520px){body.indoors #log,body.indoors #terminal>.row:first-child{display:none}#roomUI button{padding:5px 8px;font-size:12px}}
+`;
+document.head.append(roomStyle);
+$("hud").before(roomUI);
+const knockButton = document.createElement("button");
+knockButton.type = "button";
+knockButton.textContent = "Knock";
+knockButton.title = "Knock at the nearest door (Enter)";
+$("shellTitle").after(knockButton);
+knockButton.onclick = () => {
+  if (interior) leaveInterior();
+  else if (!knockNearest())
+    notify("Walk closer to a door or choose a destination on the map.");
+};
+const roomScene = new T.Scene(),
+  roomCam = new T.OrthographicCamera(-8, 8, 5, -5, 0.1, 100),
+  furnishings = group(roomScene);
+roomScene.background = new T.Color(0x27243f);
+roomScene.add(new T.HemisphereLight(0xfff3cd, 0xffd2b4, 2.05));
+const lamp = new T.DirectionalLight(0xfff1d6, 2.3);
+lamp.position.set(-6, 10, 7);
+roomScene.add(lamp);
+roomCam.position.set(0, 7, 17);
+roomCam.lookAt(0, 1.8, 0);
+function doorAccess(pathname, listing = false) {
+  const { fs, users } = host();
+  const resolved =
+    typeof physical === "function" ? physical(pathname) : pathname;
+  const f = fs[resolved];
+  if (!f) throw Error("This path does not exist.");
+  if (
+    typeof level === "function" &&
+    level() < 2 &&
+    [pathname, resolved].some(
+      (v) =>
+        v !== "/" &&
+        v !== "/home" &&
+        v !== home() &&
+        !v.startsWith(home() + "/"),
+    )
+  )
+    throw Error("This district opens in Level 2.");
+  for (let p = parent(resolved); ; p = parent(p)) {
+    if (fs[p]?.text !== null || !canUse(fs[p], S.user, users, 1))
+      throw Error(
+        "Permission denied at " +
+          p +
+          ". The current account needs directory search permission.",
+      );
+    if (p === "/") break;
+  }
+  if (!canUse(f, S.user, users, f.text === null ? 1 : 4))
+    throw Error(
+      "Permission denied for " +
+        S.user +
+        ". Owner " +
+        f.owner +
+        " • group " +
+        f.group +
+        " • mode " +
+        f.mode +
+        ". Sudo membership alone does not change your current identity.",
+    );
+  if (listing && !canUse(f, S.user, users, 4))
+    throw Error("You can pass through this directory but cannot list it.");
+  return [resolved, f];
+}
+function showRecord(title, text) {
+  modal(
+    '<small>Shellwood records</small><h2 id="recordTitle"></h2><pre id="recordText" style="max-height:44vh;overflow:auto"></pre><button class="gold" id="recordBack">Close</button>',
+  );
+  $("recordTitle").textContent = title;
+  $("recordText").textContent = text;
+  $("recordBack").onclick = () => $("modal").close();
+}
+function approach(v) {
+  if (S.host === "shellwood") {
+    const door = [...places, ...extraDoors].find(([path]) => path === v);
+    if (
+      door &&
+      Math.hypot(player.position.x - door[1], player.position.z - door[2]) < 1.1
+    ) {
+      knock(door);
+      return;
+    }
+    try {
+      doorAccess(v);
+    } catch {
+      if (door) {
+        walking = false;
+        navigateTo(door[1], door[2], false);
+        knock(door);
+        return;
+      }
+    }
+  }
+  visit(v);
+}
+function knockNearest() {
+  if (!active || interior || $("modal").open) return false;
+  const p = player.position,
+    near = [...places, ...extraDoors]
+      .map((d) => [d, Math.hypot(p.x - d[1], p.z - d[2])])
+      .sort((a, b) => a[1] - b[1]);
+  if (!near.length || near[0][1] > 3.25) return false;
+  knock(near[0][0]);
+  return true;
+}
+function knock([v, x, z, title]) {
+  walking = false;
+  keysDown = {};
+  if ($("directions")) $("directions").hidden = true;
+  let reason = "";
+  try {
+    doorAccess(v, true);
+  } catch (e) {
+    reason = e.message;
+  }
+  const note =
+    cityInfo.get(v)?.info ||
+    "Each room is a directory. Inspect the objects inside to explore its contents.";
+  modal(
+    '<small id="doorTitle"></small><h2 id="doorPath"></h2><p id="doorInfo"></p><button id="doorEnter" class="gold">Enter</button><button id="doorBack">Stay outside</button>',
+  );
+  $("doorTitle").textContent = title + " • " + S.user;
+  $("doorPath").textContent = v;
+  $("doorInfo").textContent = reason || note;
+  const enter = $("doorEnter");
+  enter.hidden = !!reason;
+  if (v === "/proc") enter.textContent = "Read the billboard";
+  enter.onclick = () => {
+    $("modal").close();
+    openObject(v);
+  };
+  $("doorBack").onclick = () => $("modal").close();
+  (reason ? $("doorBack") : enter).focus();
+}
+function openObject(v) {
+  try {
+    const [pathName, f] = doorAccess(v, true);
+    if (f.text !== null) {
+      if (
+        typeof level === "function" &&
+        level() < (unlocks.cat ?? 4) &&
+        !pathName.startsWith("/proc/")
+      )
+        return showRecord(
+          v,
+          "File • mode " +
+            f.mode +
+            " • owner " +
+            f.owner +
+            "\nReading text opens in Level 4.",
+        );
+      return showRecord(v, f.text || "(empty file)");
+    }
+    if (S.cwd !== v) {
+      S.prev = S.cwd;
+      S.cwd = v;
+      log("$ cd " + quotePath(v));
+    }
+    interior = { page: 0, host: S.host, ch: S.ch, location: v };
+    document.body.classList.add("indoors");
+    roomUI.hidden = false;
+    petTag.hidden = true;
+    knockButton.textContent = "Outside";
+    walking = false;
+    keysDown = {};
+    refresh(true);
+  } catch (e) {
+    showRecord(v, e.message);
+  }
+}
+function leaveInterior() {
+  interior = null;
+  roomUI.hidden = true;
+  roomUI.replaceChildren();
+  document.body.classList.remove("indoors");
+  knockButton.textContent = "Knock";
+  displayPetStyle();
+  if (!$("modal").open) $("cmd").focus();
+}
+
+function syncInterior() {
+  if (
+    interior.host !== S.host ||
+    interior.ch !== S.ch ||
+    S.cwd === "/" ||
+    (typeof fight !== "undefined" && fight)
+  ) {
+    leaveInterior();
+    return;
+  }
+  let dir;
+  try {
+    [dir] = doorAccess(S.cwd, true);
+  } catch {
+    leaveInterior();
+    return;
+  }
+  if (interior.location !== S.cwd) {
+    interior.location = S.cwd;
+    interior.page = 0;
+  }
+  const fs = host().fs;
+  const items = Object.keys(fs)
+    .filter((v) => v !== "/" && parent(v) === dir)
+    .sort(
+      (a, b) =>
+        Number(fs[b].text === null) - Number(fs[a].text === null) ||
+        a.localeCompare(b),
+    );
+  const pages = Math.max(1, Math.ceil(items.length / 3));
+  interior.page = Math.min(interior.page, pages - 1);
+  const depth = S.cwd.split("/").length - 1;
+  roomUI.innerHTML = '<div id="roomTop"><strong></strong></div>';
+  const top = $("roomTop");
+  top.firstChild.textContent =
+    (cityInfo.get(S.cwd)?.title || "Inside") + "  ·  " + S.cwd;
+  top.firstChild.title = S.cwd;
+  function control(label, fn) {
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.onclick = fn;
+    top.append(b);
+    return b;
+  }
+  control("↑ cd ..", () => openObject(parent(S.cwd)));
+  if (pages > 1) {
+    control("‹", () => {
+      interior.page = (interior.page + pages - 1) % pages;
+      syncInterior();
+    }).setAttribute("aria-label", "Previous objects");
+    top.append(" " + (interior.page + 1) + " / " + pages + " ");
+    control("›", () => {
+      interior.page = (interior.page + 1) % pages;
+      syncInterior();
+    }).setAttribute("aria-label", "Next objects");
+  }
+  if (dir === "/proc")
+    control("Processes", () => {
+      const h = host();
+      showRecord(
+        "Process snapshot",
+        [
+          "PID   COMMAND",
+          "1     systemd",
+          "101   bash",
+          ...(h.running ? ["120   " + h.service + "d"] : []),
+          ...(h.jobs || []).map(
+            (j) => j.pid + "   sleep " + j.seconds + "  " + j.state,
+          ),
+        ].join("\n"),
+      );
+    });
+  control("Outside", leaveInterior);
+  furnishings.clear();
+  const trim = [0x256e71, 0x526098, 0x815179][depth % 3];
+  for (let i = -7; i <= 7; i++)
+    box(furnishings, i % 2 ? 0xca8654 : 0xd59660, i, 0, 0, 0.985, 0.25, 8);
+  box(furnishings, trim, 0, 2.58, -3.86, 15, 5.18, 0.22);
+  for (const y of [0.38, 4.95])
+    box(furnishings, wood, 0, y, -3.62, 15, 0.39, 0.33);
+  for (const x of [-7.3, -2.29, 2.29, 7.3]) {
+    box(furnishings, wood, x, 2.56, -3.48, 0.26, 5, 0.33);
+    box(furnishings, gold, x, 3.26, -3.17, 0.44, 0.71, 0.37);
+    box(furnishings, ink, x, 3.7, -3.16, 0.56, 0.16, 0.52);
+  }
+  box(furnishings, trim, 0, 0.146, 1.25, 10, 0.041, 3.25);
+  for (const z of [-0.21, 2.71])
+    box(furnishings, gold, 0, 0.18, z, 9.75, 0.03, 0.077);
+  function sliceOffset() {
+    return items.length - interior.page * 3 === 2 ? 0 : -2.24;
+  }
+  const avatar = body.clone();
+  avatar.scale.setScalar(0.59);
+  avatar.rotation.y = 0;
+  avatar.position.set(sliceOffset(), 0.13, 1.7);
+  furnishings.add(avatar);
+  interior.avatar = avatar;
+  interior.targets = [];
+  const slice = items.slice(3 * interior.page, 3 * interior.page + 3);
+  if (!slice.length) top.firstChild.textContent += "  ·  Empty";
+  slice.forEach((item, i) => {
+    const x = 4.55 * (i - (slice.length - 1) / 2),
+      obj = group(furnishings, x, 0.13, -1.77);
+    const f = fs[item],
+      directory = f.text === null;
+    let kind;
+    if (directory && depth < 2) {
+      kind = "Room";
+      box(obj, wood, 0, 1.72, 0, 2.75, 3.44, 0.5);
+      box(obj, ivory, 0, 1.63, 0.26, 2.39, 3.26, 0.15);
+      box(obj, 0x376277, 0, 1.55, 0.39, 2.05, 3.1, 0.13);
+      star(obj, 0, 2.42, 0.52, 0.41);
+      ball(obj, gold, 0.68, 1.35, 0.56, 0.14);
+    } else if (directory && depth === 2) {
+      kind = "Shelf";
+      box(obj, wood, 0, 1.55, 0, 3.03, 3.1, 0.66);
+      for (let j = 0; j < 3; j++) {
+        box(obj, ivory, 0, 0.18 + j, 0.42, 3.03, 0.13, 0.75);
+        for (let k = -3; k <= 3; k++) {
+          const h = 0.51 + 0.113 * ((k + j + 3) % 3);
+          box(
+            obj,
+            [copper, jade, 0x9f80c2, gold][(k + j + 3) % 4],
+            k * 0.38,
+            0.25 + j + h / 2,
+            0.47,
+            0.31,
+            h,
+            0.41,
+          );
+        }
+      }
+    } else if (directory) {
+      kind = "Cabinet";
+      box(obj, wood, 0, 1.22, 0, 3, 2.44, 1.26);
+      for (let j = 0; j < 3; j++) {
+        box(obj, 0xe2a467, 0, 0.46 + j * 0.76, 0.68, 2.72, 0.62, 0.16);
+        ball(obj, gold, 0, 0.46 + j * 0.76, 0.82, 0.18, 0.09, 0.12);
+      }
+    } else {
+      kind = f.link ? "Link" : "File";
+      for (const s of [-1, 1])
+        box(obj, wood, s * 0.96, 0.67, 0, 0.25, 1.37, 0.63);
+      box(obj, wood, 0, 1.43, 0, 2.92, 0.24, 1.77);
+      const page = group(obj, 0, 2.31, 0.13);
+      page.rotation.x = -0.2;
+      box(page, ivory, 0, 0, 0, 1.39, 1.68, 0.15);
+      for (let k = 0; k < 4; k++)
+        box(
+          page,
+          slate,
+          0,
+          0.48 - k * 0.24,
+          0.09,
+          k % 2 ? 0.84 : 1,
+          0.072,
+          0.028,
+        );
+      ball(page, copper, 0.36, -0.55, 0.111, 0.139);
+    }
+    const btn = document.createElement("button");
+    btn.className = "object";
+    btn.textContent = kind + " · " + base(item);
+    btn.title = item;
+    const destination = S.cwd + "/" + base(item);
+    btn.onclick = () => openObject(destination);
+    const surface = document.createElement("button");
+    surface.tabIndex = -1;
+    surface.setAttribute("aria-hidden", "true");
+    surface.style.cssText =
+      "position:absolute;background:transparent;transform:translate(-50%,-100%);margin:0;cursor:pointer;padding:0";
+    surface.title = item;
+    surface.onclick = btn.onclick;
+    roomUI.append(surface, btn);
+    interior.targets.push({ x, btn, surface });
+  });
+}
+window.addEventListener("keydown", (ev) => {
+  if (
+    !interior ||
+    $("modal").open ||
+    ev.target?.closest?.("input,textarea,select")
+  )
+    return;
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    leaveInterior();
+    return;
+  }
+  if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") {
+    ev.preventDefault();
+    const list = interior.targets;
+    const idx = list.findIndex(({ btn }) => btn === document.activeElement);
+    if (list.length)
+      list[
+        idx < 0
+          ? 0
+          : (idx + (ev.key === "ArrowLeft" ? -1 : 1) + list.length) %
+            list.length
+      ].btn.focus();
+  }
+});
+function renderInterior(t) {
+  const aspect = innerWidth / innerHeight;
+  const width = Math.max(16, aspect * 12.5),
+    height = width / aspect;
+  roomCam.left = -width / 2;
+  roomCam.right = width / 2;
+  roomCam.top = height * 0.47;
+  roomCam.bottom = -height * 0.53;
+  roomCam.updateProjectionMatrix();
+  roomCam.updateMatrixWorld();
+  interior.avatar.rotation.y = 0.24 * Math.sin(t * 1.6);
+  for (const { x, btn, surface } of interior.targets) {
+    const v = new T.Vector3(x, 0.16, -0.86).project(roomCam);
+    surface.style.width = (100 * 3.46) / width + "%";
+    surface.style.height = (100 * 3.8) / height + "%";
+    surface.style.left = (1 + v.x) * 50 + "%";
+    surface.style.top = (1 - v.y) * 50 + "%";
+    btn.style.left = (1 + v.x) * 50 + "%";
+    btn.style.top = (1 - v.y) * 50 + "%";
+  }
+  renderer.render(roomScene, roomCam);
+}
+
+const citizens = group(scene),
+  people = [],
+  stories = [
+    [
+      "roots",
+      "In 1991 Linus Torvalds announced his kernel project. A kernel manages things like memory and lets programs talk to hardware.",
+    ],
+    [
+      "freedom",
+      "Open source licenses let people study, change and share software. If you share your changes, remember to check the license terms!",
+    ],
+    [
+      "route",
+      "A path that starts with a slash works from anywhere. For a relative path, start where you’re standing.",
+    ],
+    [
+      "collab",
+      "Found a bug? You can help an open source project by describing the steps that made it happen. Clear reports help everyone!",
+    ],
+    [
+      "gnu",
+      "The GNU project began before Linux. Many Linux systems use GNU tools, like the commands that list and copy files.",
+    ],
+    [
+      "trail",
+      "In the terminal, the up arrow brings back your previous command. You can edit it before pressing Enter.",
+    ],
+  ];
+const storyIndex = new Map();
+function neighborStory(name) {
+  const index =
+    storyIndex.get(name) ??
+    Array.from(name).reduce((a, c) => a + c.charCodeAt(0), 0) % stories.length;
+  const [clip, line] = stories[index];
+  storyIndex.set(name, (index + 1) % stories.length);
+  modal(
+    '<small>Village conversation</small><h2 id="neighborName"></h2><p id="neighborLine"></p><button id="hearMore">Another story</button><button id="hearAgain">Replay voice</button><button class="gold" id="endChat">Back to town</button>',
+  );
+  $("neighborName").textContent = name;
+  $("neighborLine").textContent = line;
+  $("hearMore").onclick = () => neighborStory(name);
+  $("hearAgain").onclick = () => villageSound.speak(clip);
+  $("endChat").onclick = () => $("modal").close();
+  villageSound.speak(clip);
+}
+function meetWorker(name, service) {
+  const h = host(),
+    light = service === "lantern",
+    clip = service ? service + "-worker" : "crew";
+  modal(
+    '<small>Town workers • Non-login account</small><h2 id="workerTitle"></h2><p id="workerIntro"></p><pre id="serviceState"></pre><button id="workerReplay">Replay voice</button><button id="crewStory">Linux tip</button><button id="endShift" class="gold">Back to town</button>',
+  );
+  $("workerTitle").textContent = name;
+  $("workerIntro").textContent = light
+    ? "I tend the street lamps. My service account lets the lantern daemon do its work without giving anyone an interactive shell."
+    : service
+      ? "I tend the beacon in Pine village. Check the service status to see if the beacon is running."
+      : "My account is for background work. A non-login shell keeps people from opening a normal terminal session as me.";
+  $("serviceState").textContent = service
+    ? [
+        service +
+          " • " +
+          (h.running ? "active" : "inactive") +
+          " • " +
+          (h.enabled ? "enabled" : "disabled at startup"),
+        "systemctl status " + service,
+        "journalctl -u " + service,
+        ...h.events.slice(-3),
+      ].join("\n")
+    : "No village service assigned. Creating an account does not start a job.";
+  $("workerReplay").onclick = () => villageSound.speak(clip);
+  $("crewStory").onclick = () => neighborStory(name);
+  $("endShift").onclick = () => $("modal").close();
+  villageSound.speak(clip);
+}
+function placeNeighbors() {
+  const h = host(),
+    remote = S.host === "pine";
+  const lineup = remote
+    ? []
+    : [
+        ["Iris", 11.48, 4.2, 0xd74c62],
+        ["Pip the archivist", -16.84, -28.65, 0x198993],
+        ["Mayor Root", -1.86, -15.84, 0x6d458b],
+        ["Rowan", 15.8, 18.2, 0xd87431],
+        ["Council keeper", -12.24, -10, 0x3969bd],
+        ["Guild keeper", 15.86, -9.9, 0xaa488e],
+        ["Gatekeeper", 2.38, -1.16, 0x258272],
+        ["Ada", -12.94, -43, 0xa6566c],
+        ["Basil", -5, -42.2, 0x388455],
+        ["Marina", 20.23, -28.4, 0x3369a3],
+      ];
+  for (const [v, x, z] of extraDoors) {
+    const user = base(v);
+    if (
+      /^\/home\/[^/]+$/.test(v) &&
+      h.users[user] &&
+      !h.nologin?.includes(user)
+    )
+      lineup.push([user, x + 0.82, z, 0x428698]);
+  }
+  if (!remote)
+    for (const [user, x] of [
+      ["nova", 7.48],
+      ["elm", -7.48],
+    ])
+      if (h.users[user] && !h.nologin?.includes(user))
+        lineup.push([user, x, 12.35, 0x7781c2]);
+  const crew = h.nologin || [];
+  const duty = h.service + "d";
+  if (remote || crew.includes(duty) || h.running || h.enabled) {
+    lineup.push([
+      duty,
+      remote ? 12.5 : -3.86,
+      remote ? -9.9 : 3.99,
+      0x277da2,
+      true,
+      h.service,
+    ]);
+  }
+  crew
+    .filter((n) => n !== duty)
+    .forEach((user, i) =>
+      lineup.push([
+        user,
+        4 + (i % 7) * 2.55,
+        -36.57 - Math.floor(i / 7) * 2,
+        0x42767c,
+        true,
+        null,
+      ]),
+    );
+  const key = JSON.stringify([lineup, h.running]);
+  if (citizens.userData.key !== key) {
+    citizens.userData.key = key;
+    citizens.clear();
+    people.length = 0;
+    lineup.forEach(([name, x, z, color, worker, service], i) => {
+      const actor = group(citizens, x, 0, z);
+      if (worker) {
+        for (const s of [-1, 1]) {
+          ball(actor, ink, s * 0.21, 0.185, 0, 0.204, 0.19, 0.28);
+          ball(actor, 0xe8ab72, s * 0.59, 0.69, 0.16, 0.145);
+          box(actor, gold, s * 0.256, 0.85, 0.359, 0.097, 0.87, 0.08);
+        }
+        cyl(actor, color, 0, 0.84, 0, 0.53, 1.08, 0.41);
+        ball(actor, 0xe9ad73, 0, 1.68, 0, 0.594, 0.585, 0.56);
+        for (const s of [-1, 1])
+          ball(actor, ink, s * 0.211, 1.66, 0.512, 0.055, 0.09, 0.06);
+        ball(actor, gold, 0, 2.04, 0, 0.66, 0.48, 0.647);
+        cyl(actor, gold, 0, 2, 0, 0.72, 0.109);
+        const lit = service && h.running;
+        box(actor, ink, 0.65, 0.85, 0.36, 0.38, 0.52, 0.33);
+        ball(
+          actor,
+          lit ? 0xffdb4c : 0x89889a,
+          0.65,
+          0.85,
+          0.49,
+          0.169,
+          0.21,
+          0.1,
+        );
+        if (lit) ball(actor, 0xfff4bd, 0.65, 0.88, 0.58, 0.084);
+      } else {
+        wizard(actor, [
+          [0xf4c59b, 0xa36446, 0xd99668][i % 3],
+          [0xf7ce81, 0x59343a, 0x413755][i % 3],
+          color,
+        ]);
+        actor.scale.setScalar(0.68);
+      }
+      const button = document.createElement("button");
+      button.type = "button";
+      button.title = "Talk to " + name;
+      button.setAttribute("aria-label", button.title);
+      button.textContent = worker
+        ? name + (service ? (h.running ? " • on" : " • off") : "")
+        : "•••";
+      button.style.cssText =
+        "position:absolute;pointer-events:auto;transform:translate(-50%,-100%);background:" +
+        (worker ? "#ffdc83" : "#fffae9") +
+        ";color:#342748;border:2px solid #493958;border-radius:14px 14px 14px 3px;box-shadow:0 2px #33204742;padding:2px 9px;font-size:13px;white-space:nowrap";
+      button.onclick = () => {
+        if (worker) meetWorker(name, service);
+        else if (i < 7) talk(name);
+        else neighborStory(name);
+      };
+      people.push({
+        actor,
+        button,
+        worker,
+        service,
+        name,
+        point: new T.Vector3(x, worker ? 2.75 : 3.19, z),
+      });
+    });
+  }
+  for (const { button } of people) $("pins").prepend(button);
+}
+function projectNeighbors() {
+  const visible = active && !(typeof fight !== "undefined" && fight);
+  citizens.visible = visible;
+  people.forEach(({ actor, button, point, service }, i) => {
+    const a = point.clone().project(cam);
+    button.hidden = !visible || Math.abs(a.x) > 1 || Math.abs(a.y) > 1;
+    if (button.hidden) return;
+    actor.rotation.y = 0.17 * Math.sin(last * 0.0016 + i);
+    if (service && host().running)
+      actor.position.y = 0.083 * Math.abs(Math.sin(last * 0.004));
+    button.style.left = (1 + a.x) * 50 + "%";
+    button.style.top = (1 - a.y) * 50 + "%";
+  });
+}
+
 function begin() {
+  for (const state of [S, checkpoint, chapterStart])
+    if (state)
+      for (const h of [state.shellwood, state.pine]) installDistrict(h.fs);
   active = true;
   guise = S.name;
   petStyles = S.petStyles || {};
@@ -3609,6 +4814,10 @@ function frame(now) {
   last = now;
   let t = now / 1000,
     ratio = innerWidth / innerHeight;
+  if (interior) {
+    renderInterior(t);
+    return;
+  }
   animateWizard(travel(dt, walking), dt, t);
   if (pet.visible) followPet(t, dt);
   aura.position.copy(player.position);
@@ -3637,8 +4846,18 @@ function frame(now) {
   pos.x += portrait ? 0 : width * (active ? 0.115 : -0.19);
   pos.y += active ? 1.1 : 2.15;
   pos.z += portrait ? (active ? 0 : 7.1) : active ? 2.1 : 0;
+  if (active && player.position.z < -25 && !portrait)
+    pos.z -= Math.min(2.55, (-25 - player.position.z) * 0.9);
   focus.lerp(pos, now < 200 || focus.length() === 0 ? 1 : Math.min(1, dt * 8));
-  cam.position.copy(focus).add(new T.Vector3(0, active ? 31 : 20, 41));
+  cam.position
+    .copy(focus)
+    .add(
+      new T.Vector3(
+        0,
+        active ? 31 + Math.min(13, Math.max(0, -pos.z - 17)) : 20,
+        41,
+      ),
+    );
   cam.lookAt(focus);
   cam.updateMatrixWorld();
   for (let [el, v] of markers) {
@@ -3646,6 +4865,7 @@ function frame(now) {
     el.style.left = (a.x + 1) * 50 + "%";
     el.style.top = (1 - a.y) * 50 + "%";
   }
+  harborTime(t);
   animateFish(t);
   animateBuddy(t, dt);
   if (!petTag.hidden) {
@@ -3654,10 +4874,11 @@ function frame(now) {
     petTag.style.top = (1 - tagPoint.y) * 50 + "%";
   }
   wildlife(t);
+  projectNeighbors();
   renderer.render(scene, cam);
 }
 requestAnimationFrame(frame);
-function talk() {
+function talk(person) {
   const [x, z] = [player.position.x, player.position.z];
   let villagers = [
     [
@@ -3675,8 +4896,8 @@ function talk() {
       "We each have a cottage under /home. Try ls -l /home and look at the last three permission bits. You can see my name, but only invited visitors can enter.",
     ],
     [
-      -13,
-      18,
+      -16.7,
+      -28.6,
       "Pip the archivist",
       "Hidden files start with a dot. I use ls -a to find them. Watch for . and .. in the listing.",
     ],
@@ -3724,6 +4945,13 @@ function talk() {
     tale =
       "Two villages depend on your spells. Each task breaks one of my fourteen wards. Check your identity and your host before you act.";
   }
+  if (person) {
+    const match = villagers.find((v) => v[2] === person);
+    if (match) {
+      who = match[2];
+      tale = match[3];
+    }
+  }
   const clip = {
     Tux: S.ch < 2 ? "tux-egg" : "tux-tip",
     Iris: "iris",
@@ -3745,6 +4973,10 @@ function talk() {
       '</p><button id="again">Replay voice</button><button class="gold" onclick="$(\'modal\').close()">Back to the village</button>',
   );
   $("again").onclick = () => villageSound.speak(clip);
+  const chat = document.createElement("button");
+  chat.textContent = "More tips & history";
+  chat.onclick = () => neighborStory(who);
+  $("content").append(chat);
   const post = document.createElement("button");
   post.textContent = "Talk to the pigeons";
   post.onclick = () => chatPigeon(0);
