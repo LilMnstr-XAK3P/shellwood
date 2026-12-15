@@ -62,6 +62,13 @@ dialog{width:min(630px,94vw);max-height:90dvh;color:inherit}dialog::backdrop{bac
 #seaHint{max-width:min(62vw,440px)}#voyage button{color:#32263e;padding:7px 12px}#seaAction{max-width:34vw;background:#ffd462}
 #voyage .seaLabel{position:absolute;transform:translate(-50%,-10%);border-radius:40px;background:#fff3cf;border:2px solid #734330;box-shadow:0 3px #64312c55;font-size:clamp(12px,1.4vw,16px);white-space:nowrap;padding:4px 10px}
 @media(max-height:480px){#seaTop,#seaBottom{padding:3px 8px;font-size:12px}#seaTop{top:2px}#voyage button{padding:4px 6px}}
+#deck{position:absolute;z-index:4;left:50%;top:48%;transform:translate(-50%,-50%);width:min(510px,96vw);padding:12px;background:#1c2039ef;color:#fff5d2;border:2px solid #ffe2a0;border-radius:18px;box-shadow:0 6px 18px #15244555;user-select:text;touch-action:auto}
+#deck>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#deckLog{white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;height:clamp(70px,24dvh,180px);font:14px/1.45 monospace;color:#d7ffea;touch-action:pan-y;margin:8px 0}
+#deckCmd{min-width:0;width:100%;flex:1;font:16px monospace;border:0;border-radius:8px;background:#fff8e7;color:#22223e;padding:8px}
+#deckPrompt{max-width:35%;overflow-wrap:anywhere}
+#voyage:has(#deck:not([hidden])) #seaBottom{visibility:hidden}
+@media(max-width:540px){#seaTop{gap:6px;padding:5px 8px;width:96vw}#seaTop button{padding:6px;font-size:12px}#seaTop b{min-width:0;overflow-wrap:anywhere}#deckLog{font-size:12px}}
 </style>
 <body>
 <div id="pins"></div>
@@ -88,7 +95,7 @@ dialog{width:min(630px,94vw);max-height:90dvh;color:inherit}dialog::backdrop{bac
 new ResizeObserver(([entry]) => document.documentElement.style.setProperty("--barHeight", entry.target.offsetHeight + "px")).observe(document.getElementById("bottomBar"));
 </script>
 <script src="three.min.js"></script>
-<script src="voyage.js?v=devices1"></script>
+<script src="voyage.js?v=mount1"></script>
 <link rel="preload" href="voices/tux-preview.mp3" as="fetch" crossorigin>
 <script src="sound.js?v=cast2"></script>
 <script src="game.js?v=sail1"></script>

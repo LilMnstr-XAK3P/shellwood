@@ -122,7 +122,8 @@ function buildOcean() {
       ball(trunk, 0x954629, 0.24 * i, h - 0.18, 0.18, 0.19);
   }
   islands.forEach((a, i) => {
-    const p = group(coast, a.x, 0, a.z);
+    a.model = group(sea);
+    const p = group(a.model, a.x, 0, a.z);
     for (const [r, y, c] of [
       [4.55, 0.023, 0x2fbebd],
       [3.92, 0.05, mint],
@@ -234,6 +235,7 @@ function buildOcean() {
       a.prize = group(sea, a.x, 1.96, a.z - 0.68);
       star(a.prize, 0, 0, 0, 0.43);
     }
+    batch(a.model);
   });
   batch(coast);
   const boat = group(sea);
@@ -277,8 +279,8 @@ function buildOcean() {
     label.textContent = a.name;
     ui.append(label);
     label.onclick = () => {
-      if (!land) {
-        ui.focus();
+      if (!land && discovered) {
+        helm();
         if (near === a) interact();
         else aim(a.x, a.z);
       }
@@ -290,6 +292,265 @@ function buildOcean() {
     target = new T.Vector3(),
     focusSea = new T.Vector3();
   let land, near, goal, held, originalAngle, zoom, ashore, boatSpot, tip, found;
+  // This read-only practice filesystem belongs to the boat. The village's
+  // /mnt, backup disk, working directory and graded permissions stay untouched.
+  const consoleBox = document.createElement("form");
+  consoleBox.id = "deck";
+  consoleBox.innerHTML =
+    '<div><b>Ship terminal</b><button type="button" id="helm">Steer</button></div><pre id="deckLog" role="log" aria-live="polite"></pre><div><code id="deckPrompt"></code><input id="deckCmd" aria-label="Ship command" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Type a command"><button class="gold">Run</button></div>';
+  ui.append(consoleBox);
+  const field = $("deckCmd"),
+    output = $("deckLog");
+  const terminalButton = document.createElement("button");
+  terminalButton.textContent = "Terminal";
+  $("seaTop").insertBefore(terminalButton, $("seaExit"));
+  let discovered,
+    mounted,
+    mountAt,
+    cwd,
+    previous,
+    folders,
+    history,
+    historyIndex;
+  const disks = islands.slice(1);
+  function print(text) {
+    output.textContent = (output.textContent + text + "\n").slice(-6000);
+    output.scrollTop = output.scrollHeight;
+  }
+  function helm() {
+    consoleBox.hidden = true;
+    ui.focus();
+  }
+  function terminal(msg) {
+    held.clear();
+    goal = null;
+    velocity.setScalar(0);
+    consoleBox.hidden = false;
+    if (msg) print(msg);
+    field.focus();
+    output.scrollTop = output.scrollHeight;
+  }
+  terminalButton.onclick = () => (consoleBox.hidden ? terminal() : helm());
+  $("helm").onclick = helm;
+  function resetDeck() {
+    discovered = false;
+    mounted = null;
+    mountAt = null;
+    cwd = "/";
+    previous = null;
+    folders = new Set(["/", "/mnt", "/dev"]);
+    history = [];
+    historyIndex = 0;
+    output.textContent = "";
+    field.value = "";
+    $("deckPrompt").textContent = "/ $";
+    for (const disk of disks) {
+      disk.model.visible = false;
+      disk.prize.visible = false;
+      disk.label.hidden = true;
+    }
+    terminal("Run lsblk to scan for island disks. Type help for commands.");
+  }
+  function absolute(value) {
+    const parts = [];
+    for (const part of (value.startsWith("/")
+      ? value
+      : cwd + "/" + value
+    ).split("/")) {
+      if (part === "..") parts.pop();
+      else if (part && part !== ".") parts.push(part);
+    }
+    return "/" + parts.join("/");
+  }
+  function leaveWarning() {
+    terminal(
+      "Still mounted. " +
+        (insideMount() ? "Run cd / first, then " : "Run ") +
+        "umount " +
+        mountAt +
+        " before leaving.",
+    );
+  }
+  function insideMount() {
+    return mounted && (cwd === mountAt || cwd.startsWith(mountAt + "/"));
+  }
+  function collect() {
+    found.add(mounted);
+    mounted.prize.visible = false;
+    return mounted.tip;
+  }
+  function shipCommand(line) {
+    const words =
+      line
+        .match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g)
+        ?.map((x) => x.replace(/["']/g, "")) || [];
+    if (words[0] === "sudo") words.shift();
+    const cmd = words.shift(),
+      args = words.filter((x) => !x.startsWith("-"));
+    const [src, dest] = args;
+    if (cmd === "help")
+      return "lsblk → Steer → tap an island → mount /dev/sdb /mnt (example) → Land.\nTry ls /mnt and cat /mnt/chart.txt. Leave with cd / then umount /mnt.\nAlso try pwd, cd, mkdir, df -h, mount, clear. This practice shell allows island mounts only.";
+    if (cmd === "clear") {
+      output.textContent = "";
+      return "";
+    }
+    if (cmd === "lsblk") {
+      if (words.some((x) => !/^-[pfla]+$/.test(x)))
+        return "Try lsblk or lsblk -p for full device paths.";
+      discovered = true;
+      for (const a of disks) {
+        a.model.visible = true;
+        a.prize.visible = !found.has(a);
+      }
+      return (
+        "NAME           SIZE  TYPE  MOUNTPOINT\n" +
+        disks
+          .map(
+            (a, i) =>
+              (words.some((w) => w.includes("p"))
+                ? a.name
+                : a.name.slice(5)
+              ).padEnd(15) +
+              ["16G", "32G", " 1G"][i] +
+              "   disk  " +
+              (mounted === a ? mountAt : ""),
+          )
+          .join("\n") +
+        "\nChoose Steer to explore. Open Terminal with T."
+      );
+    }
+    if (!discovered) return "First run lsblk to discover the devices.";
+    if (cmd === "pwd") return cwd;
+    if (cmd === "df")
+      return (
+        "Filesystem    Mounted on\n" +
+        (mounted ? mounted.name.padEnd(14) + mountAt : "No island mounted.")
+      );
+    if (cmd === "mkdir") {
+      if (args.length !== 1 || !/^\/mnt\/[\w.-]+$/.test(absolute(src)))
+        return "Try mkdir /mnt/usb to prepare a mount point.";
+      if (mountAt === "/mnt") return "The island is read-only.";
+      folders.add(absolute(src));
+      return "Ready: " + absolute(src);
+    }
+    if (cmd === "mount") {
+      if (!words.length)
+        return mounted
+          ? mounted.name + " on " + mountAt + " type ext4 (ro)"
+          : "No island mounted.";
+      const params = words.slice();
+      if (params[0] === "-o" && params[1] === "ro") params.splice(0, 2);
+      if (params[0] === "-r") params.shift();
+      if (params.length !== 2)
+        return "Usage: mount /dev/sdb /mnt (replace sdb with your device)";
+      const disk = disks.find((a) => a.name === absolute(params[0])),
+        path = absolute(params[1]);
+      if (!disk) return "Unknown device. Use lsblk -p to see full paths.";
+      if (mounted)
+        return (
+          mounted.name + " already mounted. Run umount " + mountAt + " first."
+        );
+      if (disk !== (land || near))
+        return (
+          "Sail to " + disk.name + " first. Select Steer and tap its label."
+        );
+      if (!folders.has(path) || !(path === "/mnt" || path.startsWith("/mnt/")))
+        return "Use /mnt or create a directory there with mkdir /mnt/usb.";
+      mounted = disk;
+      mountAt = path;
+      return (
+        disk.name +
+        " mounted read-only at " +
+        path +
+        ". Try ls " +
+        path +
+        " or choose Steer to land."
+      );
+    }
+    if (cmd === "umount") {
+      if (!mounted) return "No island mounted.";
+      if (
+        words.length !== 1 ||
+        ![mountAt, mounted.name].includes(absolute(words[0]))
+      )
+        return "Use umount " + mountAt;
+      if (insideMount())
+        return "Target is busy. Run cd / then umount " + mountAt + ".";
+      const name = mounted.name;
+      mounted = null;
+      mountAt = null;
+      tip = false;
+      return name + " unmounted. Choose Steer to return to the boat.";
+    }
+    // Mounting over /mnt temporarily covers its original children.
+    const visible =
+      mountAt === "/mnt" ? new Set(["/", "/mnt", "/dev"]) : folders;
+    const files = new Map();
+    if (mounted) {
+      files.set(mountAt + "/chart.txt", mounted.tip);
+      files.set(mountAt + "/device.txt", mounted.deviceHint);
+    }
+    if (cmd === "cd") {
+      const p = words[0] === "-" ? previous : absolute(words[0] || "/");
+      if (words.length > 1 || !visible.has(p))
+        return "No such directory. Try cd / or cd /mnt.";
+      previous = cwd;
+      cwd = p;
+      return cwd;
+    }
+    if (cmd === "ls") {
+      const p = absolute(src || ".");
+      if (files.has(p)) return p;
+      if (!visible.has(p)) return "No such directory. Try ls /mnt.";
+      const prefix = p === "/" ? "/" : p + "/";
+      const entries = [
+        ...visible,
+        ...files.keys(),
+        ...disks.map((d) => d.name),
+      ].filter(
+        (x) =>
+          x !== p &&
+          x.startsWith(prefix) &&
+          !x.slice(prefix.length).includes("/"),
+      );
+      return (
+        entries
+          .map((x) => x.slice(prefix.length) + (visible.has(x) ? "/" : ""))
+          .join("  ") ||
+        (p === "/mnt"
+          ? "No files here. Mount the island to see its files."
+          : "(empty)")
+      );
+    }
+    if (["cat", "less", "more"].includes(cmd)) {
+      if (!mounted) return "Mount an island before reading files.";
+      if (!args.length) return "Try cat " + mountAt + "/chart.txt";
+      return args
+        .map((x) => {
+          const p = absolute(x);
+          if (p === mountAt + "/chart.txt") return collect();
+          return files.get(p) ?? "No such file. Try ls " + mountAt;
+        })
+        .join("\n");
+    }
+    return cmd === "unmount"
+      ? "Linux spells it umount. Try umount " + (mountAt || "/mnt") + "."
+      : "Unknown ship command. Type help.";
+  }
+  consoleBox.onsubmit = (e) => {
+    e.preventDefault();
+    const line = field.value.trim();
+    if (!line) return;
+    print(cwd + " $ " + line);
+    history.push(line);
+    historyIndex = history.length;
+    const result = shipCommand(line);
+    if (result) print(result);
+    $("deckPrompt").textContent = cwd + " $";
+    field.value = "";
+    field.focus();
+  };
+
   function start() {
     originalAngle = angle;
     held = new Set();
@@ -308,9 +569,10 @@ function buildOcean() {
     body.scale.setScalar(0.64);
     document.body.classList.add("sailing");
     ui.hidden = false;
-    ui.focus();
+    resetDeck();
   }
   function finish() {
+    if (mounted) return leaveWarning();
     player.add(body);
     body.scale.setScalar(1);
     body.position.set(0, 0, 0);
@@ -323,6 +585,8 @@ function buildOcean() {
     $("cmd").focus();
   }
   function aim(x, z) {
+    if (!discovered) return terminal("Run lsblk first.");
+    if (!land && mounted) return leaveWarning();
     goal = target.set(x, 0, z);
     tip = false;
   }
@@ -336,8 +600,13 @@ function buildOcean() {
     velocity.set(0, 0, 0);
     tip = false;
     if (!land) {
+      if (!discovered) return terminal("Discover the islands with lsblk.");
       if (!near) return;
       if (near === islands[0]) return finish();
+      if (!mounted)
+        return terminal(
+          "Run mount " + near.name + " /mnt to land and access files.",
+        );
       land = near;
       // Moor along the open beach, clear of the palms and beacon.
       boatSpot = point(land).setZ(land.z + 4.36);
@@ -350,10 +619,14 @@ function buildOcean() {
       !reading &&
       pos.distanceTo(point(land).setZ(land.z - 0.68)) < 1.45
     ) {
-      found.add(land);
-      land.prize.visible = false;
+      if (!mounted)
+        return terminal(
+          "Remount with mount " + land.name + " /mnt to read this chart.",
+        );
+      collect();
       tip = true;
     } else if (pos.distanceTo(ashore) < 1.12) {
+      if (mounted) return leaveWarning();
       land = null;
       pos.copy(boatSpot);
     } else aim(ashore.x, ashore.z);
@@ -378,6 +651,33 @@ function buildOcean() {
         const key = e.key.toLowerCase();
         e.stopImmediatePropagation();
         if (key === "tab") return;
+        if (!consoleBox.hidden) {
+          if (type === "keydown" && key === "escape") {
+            e.preventDefault();
+            helm();
+          }
+          if (
+            type === "keydown" &&
+            e.target === field &&
+            ["arrowup", "arrowdown"].includes(key)
+          ) {
+            e.preventDefault();
+            historyIndex = Math.max(
+              0,
+              Math.min(
+                history.length,
+                historyIndex + (key === "arrowup" ? -1 : 1),
+              ),
+            );
+            field.value = history[historyIndex] || "";
+          }
+          return;
+        }
+        if (type === "keydown" && !e.repeat && key === "t") {
+          e.preventDefault();
+          terminal();
+          return;
+        }
         if (key === "enter" && e.target.closest?.("button")) return;
         e.preventDefault();
         if (type === "keyup") {
@@ -397,7 +697,11 @@ function buildOcean() {
     );
   window.addEventListener("blur", () => held.clear());
   ui.onpointerdown = (e) => {
-    if (e.target.closest("button")) return;
+    if (e.target.closest("button,form")) return;
+    if (!consoleBox.hidden) {
+      helm();
+      return;
+    }
     ui.focus();
     const ray = new T.Raycaster(),
       hit = new T.Vector3();
@@ -440,6 +744,11 @@ function buildOcean() {
         dir.x += x;
         dir.z += z;
       }
+    if (!land && (!discovered || mounted)) {
+      dir.setScalar(0);
+      velocity.setScalar(0);
+      goal = null;
+    }
     const speed = land ? 3.6 : 6.5;
     if (goal && dir.length() < 0.09) {
       goal = null;
@@ -538,7 +847,7 @@ function buildOcean() {
         a.prize.rotation.y = t * 2;
         a.prize.position.y = 1.95 + 0.13 * Math.sin(t * 3);
       }
-      a.label.hidden = !!land || zoom > 0.12;
+      a.label.hidden = !discovered || !!land || zoom > 0.12;
       if (a.label.hidden) continue;
       const pt = point(a)
         .setZ(a.z + 3.35)
@@ -560,24 +869,44 @@ function buildOcean() {
     );
     put(
       "seaHint",
-      tip
-        ? (found.size === 3 ? "All three charts found! " : "") + land.tip
-        : land
-          ? land.deviceHint + " Walk to the chest or back to your boat."
-          : "Tap an island or steer with arrows / WASD. Enter to dock.",
+      !discovered
+        ? "Open Terminal (T) and run lsblk to find islands."
+        : mounted && !land
+          ? "Mounted at " +
+            mountAt +
+            ". Land to explore, or umount " +
+            mountAt +
+            " before sailing."
+          : !land && near?.tip
+            ? "Open Terminal (T) and run mount " + near.name + " /mnt."
+            : tip
+              ? (found.size === 3 ? "All three charts found! " : "") + land.tip
+              : land
+                ? mounted
+                  ? "Try ls " +
+                    mountAt +
+                    " or visit the chest. Run umount " +
+                    mountAt +
+                    " before boarding."
+                  : "Device detached. Board the boat or mount again."
+                : "Tap an island or steer with arrows / WASD. Enter to dock.",
     );
-    $("seaAction").hidden = !land && !near;
+    $("seaAction").hidden = !discovered || (!land && !near);
     put(
       "seaAction",
       land
         ? treasure && !tip
           ? "Read chart"
           : boarding
-            ? "Board boat"
+            ? mounted
+              ? "Unmount first"
+              : "Board boat"
             : "Walk to boat"
         : near === islands[0]
           ? "Dock in town"
-          : "Land on " + near?.name,
+          : mounted
+            ? "Land on " + near?.name
+            : "Mount " + near?.name,
     );
     renderer.render(sea, camera);
   }
