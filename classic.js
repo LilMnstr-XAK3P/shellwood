@@ -266,6 +266,7 @@ function navigateTo(x, z, jump) {
   else if (!freePoint(p)) p.copy(nearestOpen(p));
   route = pathAround(p, target.clone());
   if (jump || !freePoint(pet.position)) pet.position.copy(p);
+  if (jump || !freePoint(buddy.position)) buddy.position.copy(p);
 }
 function slide(p, dx, dz) {
   const dest = ground(
@@ -319,7 +320,7 @@ function travel(dt, manual) {
   }
   return p.clone().sub(old);
 }
-function companionOffset(dx, dz) {
+function companionOffset(dx, dz, avoid = null) {
   const p = player.position;
   for (const [x, z] of [
     [dx, dz],
@@ -330,20 +331,28 @@ function companionOffset(dx, dz) {
     [dx * 0.45, 0],
   ]) {
     const q = ground(p.x + x, p.z + z);
-    if (inTown(q) && clearSegment(p, q)) return q;
+    if (
+      inTown(q) &&
+      clearSegment(p, q) &&
+      (!avoid || avoid.distanceTo(q) > 1.24)
+    )
+      return q;
   }
   return p.clone();
 }
-function followPet(t, dt) {
-  const p = pet.position;
-  let dest = companionOffset(-1.28, 0.6);
+function followTrail(p, dx, dz, dt, avoid = null) {
+  let dest = companionOffset(dx, dz, avoid);
   if (!clearSegment(p, dest)) {
     if (clearSegment(p, player.position)) dest = player.position;
     else dest = pathAround(ground(p.x, p.z), player.position)[0] || p;
   }
-  const x = p.x,
-    z = p.z;
   p.lerp(dest, Math.min(1, dt * 9));
+}
+function followPet(t, dt) {
+  const p = pet.position,
+    x = p.x,
+    z = p.z;
+  followTrail(p, -1.28, 0.6, dt);
   animateTux(p.x - x, p.z - z, dt, t);
 }
 
@@ -401,6 +410,7 @@ for (let [x, z, w, d] of [
 for (let i = 0; i < 1700; i++) {
   let x = rand() * 50 - 25,
     z = rand() * 53 - 26;
+  if (Math.abs(x + 18.8) < 2.35 && Math.abs(z - 2.55) < 1.8) x -= 4;
   if (
     Math.abs(x) < 2.5 ||
     Math.abs(z - 5) < 1.96 ||
@@ -427,7 +437,8 @@ for (let i = 0; i < 33; i++) {
   }
 }
 for (let x of [-19, -10, -6, 6, 10, 19])
-  for (let z of [-16, -5, 1, 12, 16]) tree(x, z, 0.8 + rand() * 0.58);
+  for (let z of [-16, -5, 1, 12, 16])
+    tree(x === -19 && z === 1 ? -22 : x, z, 0.8 + rand() * 0.58);
 house(-13, 0, 0x3589a3);
 house(13, 0, 0xc95350);
 house(-14, 14, 0x8a559b);
@@ -456,6 +467,135 @@ for (let x = -2; x <= 2; x++)
 footprint(0, -20, 11, 5, 0.25);
 for (const x of [-5, 5]) footprint(x, -19, 3.6, 3.6);
 footprint(0, -21, 3.6, 3.6);
+// A shallow pool beside the cottage. Keep the bank clear of travel routes.
+const pondX = -18.8,
+  pondZ = 2.55;
+footprint(pondX, pondZ, 4.2, 2.9);
+const pond = group(world, pondX, 0, pondZ);
+cyl(pond, 0x229bb0, 0, 0.055, 0, 2.15, 0.14, 2.15, 32).scale.z = 1.56;
+cyl(pond, 0x56dacc, 0, 0.13, 0, 1.99, 0.02, 1.99, 32).scale.z = 1.42;
+for (let i = 0; i < 28; i++) {
+  const a = (i * 2 * pi) / 28;
+  ball(
+    pond,
+    [0x809b95, 0xd4ccaa, 0xa8b8a2][i % 3],
+    2.14 * Math.cos(a),
+    0.082,
+    1.54 * Math.sin(a),
+    0.28,
+    0.15 + 0.07 * Math.sin(i * 4),
+    0.26,
+  );
+}
+for (const side of [-1, 1]) {
+  ball(pond, 0x55a958, side * 1.26, 0.155, side * 0.75, 0.33, 0.025, 0.22);
+  ball(pond, 0xffafca, side * 1.26, 0.24, side * 0.75, 0.115, 0.11, 0.12);
+  for (let j = 0; j < 4; j++) {
+    const height = 0.36 + 0.14 * ((j * 2) % 3);
+    cyl(
+      pond,
+      0x428a59,
+      side * (1.4 + j * 0.145),
+      height / 2,
+      -0.94,
+      0.038,
+      height,
+    );
+    ball(
+      pond,
+      0xad693c,
+      side * (1.4 + j * 0.145),
+      height,
+      -0.94,
+      0.067,
+      0.135,
+      0.067,
+    );
+  }
+}
+const shoal = [
+  [pondX, pondZ - 0.23, 0.14, 1, 0],
+  [pondX, pondZ + 0.23, 0.14, -1, 2.9],
+  ...[-1, 1].flatMap((s) =>
+    [-14, -3, 5, 12, 18].map((z, i) => [s * 26.85, z, -0.27, s, i * 1.2]),
+  ),
+  ...[-1, 1].flatMap((s) =>
+    [-15, 0, 14].map((x, i) => [x, s * 28.8, -0.27, s, i * 1.8]),
+  ),
+].map(([x, z, surface, dir, delay], i) => {
+  const fish = group(scene),
+    color = [0xff7534, 0xffc12f, 0xfa6167][i % 3];
+  ball(fish, color, 0, 0, 0, 0.41, 0.225, 0.16);
+  ball(fish, cream, 0.05, -0.088, 0, 0.305, 0.143, 0.157);
+  const tail = group(fish, -0.33, 0, 0);
+  for (const s of [-1, 1]) {
+    ball(tail, color, -0.13, 0.088 * s, 0, 0.21, 0.089, 0.052).rotation.z =
+      -s * 0.6;
+    ball(fish, ink, 0.234, 0.058, 0.128 * s, 0.044);
+    ball(fish, color, -0.04, -0.044, 0.158 * s, 0.14, 0.04, 0.077).rotation.y =
+      s * 0.42;
+  }
+  ball(fish, color, -0.084, 0.173, 0, 0.14, 0.113, 0.039);
+  const splash = group(scene),
+    drops = [];
+  const ring = new T.Mesh(
+    new T.RingGeometry(0.89, 1, 30),
+    new T.MeshBasicMaterial({
+      color: 0xe5ffff,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  ring.rotation.x = -pi / 2;
+  splash.add(ring);
+  for (let j = 0; j < 7; j++)
+    drops.push(ball(splash, 0xb4faff, 0, 0, 0, 0.047, 0.079, 0.047));
+  return { fish, tail, splash, drops, ring, x, z, surface, dir, delay };
+});
+function animateFish(t) {
+  for (const {
+    fish,
+    tail,
+    splash,
+    drops,
+    ring,
+    x,
+    z,
+    surface,
+    dir,
+    delay,
+  } of shoal) {
+    const u = (t + delay) % 5.8;
+    fish.visible = u < 1.14;
+    if (fish.visible) {
+      // Face the tangent of the arc, starting and ending below the surface.
+      const v = u / 1.14;
+      fish.position.set(
+        x + dir * 2.9 * (v - 0.5),
+        surface - 0.76 + 9.8 * v * (1 - v),
+        z,
+      );
+      fish.rotation.order = "YXZ";
+      fish.rotation.y = dir < 0 ? pi : 0;
+      fish.rotation.z = Math.atan2(9.8 * (1 - 2 * v), 2.9);
+      tail.rotation.y = 0.64 * Math.sin(23 * u);
+    }
+    const landing = u >= 1.02,
+      age = u - (landing ? 1.02 : 0.08);
+    splash.visible = age >= 0 && age < 0.87;
+    if (!splash.visible) continue;
+    splash.position.set(x + dir * (landing ? 1.18 : -1.18), surface + 0.022, z);
+    ring.scale.setScalar(0.09 + age * 0.77);
+    ring.material.opacity = 0.88 * (1 - age / 0.87);
+    drops.forEach((drop, i) => {
+      const a = (i * 2 * pi) / 7,
+        h = age * (2.45 + 0.5 * Math.cos(i) - 5.8 * age);
+      drop.visible = h > 0;
+      drop.position.set(age * 1.42 * Math.cos(a), h, age * 1.42 * Math.sin(a));
+    });
+  }
+}
+
 permanentCount = buildings.length;
 let castle = group(world, 0, 0, -20);
 box(castle, 0xeaccae, 0, 2.45, 0, 11, 4.9, 5);
@@ -871,7 +1011,7 @@ const flock = [
     "Crumb",
     "crumb",
     -16.2,
-    4.7,
+    5.45,
     0x8c9abf,
     0x29b2a3,
     [
@@ -2727,6 +2867,7 @@ function refresh(jump = false) {
       box(props, wood, a, 0.8, 11, 0.86, 1.6, 0.12);
     }
   navigateTo(x, z, jump);
+  S.buddy = companion?.kind || 0;
   pet.visible = S.ch >= 2;
   boss.visible = S.ch === 8;
   aura.visible = S.ch >= 5;
@@ -2886,10 +3027,233 @@ function book() {
         $("chapter" + i).append(p, c);
       }
 }
+const bubbleShape = new T.SphereGeometry(1.07, 24, 16),
+  bubbleGlass = new T.MeshPhongMaterial({
+    color: 0x66dfff,
+    transparent: true,
+    opacity: 0.2,
+    depthWrite: false,
+  });
+const buddy = group(scene),
+  petNames = ["None", "Dog", "Cat", "Axolotl"];
+let companion;
+function adopt(kind) {
+  buddy.clear();
+  buddy.visible = !!kind;
+  buddy.position.copy(player.position);
+  buddy.rotation.y = 0;
+  if (!kind) {
+    companion = null;
+    return;
+  }
+  const dog = kind === 1,
+    aqua = kind === 3;
+  const fur = [0, 0xe3974d, 0x8386a5, 0xff9ec1][kind];
+  const torso = group(buddy),
+    head = group(torso, 0, aqua ? 0.09 : 0.31, 0.39);
+  const tail = group(torso, 0, 0, -0.4),
+    feet = [],
+    ears = [];
+  ball(torso, fur, 0, 0, 0, 0.344, aqua ? 0.25 : 0.36, 0.57);
+  ball(torso, aqua ? 0xffdae1 : cream, 0, -0.063, 0.21, 0.314, 0.283, 0.365);
+  ball(head, fur, 0, 0, 0, aqua ? 0.56 : 0.452, aqua ? 0.342 : 0.435, 0.41, 2);
+  for (const s of [-1, 1]) {
+    for (const end of [-1, 1]) {
+      const paw = ball(
+        buddy,
+        aqua ? 0xf87ca2 : cream,
+        s * (aqua ? 0.315 : 0.215),
+        0.15,
+        end * 0.294,
+        0.125,
+        0.15,
+        0.155,
+      );
+      feet.push({ paw, s, end });
+    }
+    const eyeX = s * (aqua ? 0.294 : 0.177);
+    const eyeZ = aqua ? 0.339 : 0.368;
+    ball(head, ink, eyeX, 0.036, eyeZ, 0.054, 0.077, 0.052);
+    ball(head, 0xffffff, eyeX - 0.012, 0.065, eyeZ + 0.04, 0.019);
+    const ear = group(head, s * (aqua ? 0.443 : 0.31), aqua ? 0 : 0.24, 0);
+    ears.push({ ear, s });
+    if (aqua) {
+      for (const j of [-1, 0, 1]) {
+        const gill = group(ear);
+        gill.rotation.z = j * s * 0.82;
+        ball(gill, 0xe84b86, s * 0.16, 0, 0, 0.184, 0.06, 0.068);
+        for (const k of [-1, 1])
+          ball(
+            gill,
+            0xff78a8,
+            s * 0.222,
+            k * 0.061,
+            0,
+            0.102,
+            0.044,
+            0.052,
+          ).rotation.z = k * s * 0.6;
+      }
+      ball(head, 0xff6993, s * 0.333, -0.059, 0.32, 0.077, 0.033, 0.032);
+      ball(
+        head,
+        ink,
+        s * 0.044,
+        -0.042,
+        0.412,
+        0.057,
+        0.017,
+        0.018,
+      ).rotation.z = s * 0.28;
+    } else if (dog) {
+      ball(
+        ear,
+        0x884528,
+        s * 0.137,
+        -0.166,
+        0.012,
+        0.152,
+        0.307,
+        0.2,
+      ).rotation.z = s * 0.28;
+      ball(head, cream, s * 0.086, -0.106, 0.357, 0.165, 0.155, 0.123);
+    } else {
+      cyl(ear, fur, 0, 0.16, 0, 0.207, 0.44, 0, 4).rotation.z = -s * 0.2;
+      cyl(ear, 0xf594aa, 0, 0.146, 0.096, 0.116, 0.279, 0, 4).rotation.z =
+        -s * 0.2;
+      for (const j of [-1, 1])
+        ball(
+          head,
+          cream,
+          s * 0.277,
+          -0.085 + j * 0.043,
+          0.356,
+          0.182,
+          0.013,
+          0.016,
+        ).rotation.z = s * j * 0.19;
+      ball(head, ink, s * 0.12, 0.287, 0.26, 0.032, 0.096, 0.038);
+    }
+  }
+  if (aqua) {
+    const bubble = new T.Mesh(bubbleShape, bubbleGlass);
+    torso.add(bubble);
+    ball(torso, 0xefffff, -0.55, 0.68, 0.59, 0.064, 0.176, 0.046).rotation.z =
+      -0.63;
+    ball(torso, 0xffffff, -0.38, 0.83, 0.52, 0.054);
+    ball(tail, 0xff86ac, 0, 0.026, -0.29, 0.109, 0.235, 0.43);
+  } else {
+    ball(
+      head,
+      dog ? ink : 0xe87985,
+      0,
+      dog ? -0.035 : -0.05,
+      dog ? 0.484 : 0.412,
+      dog ? 0.087 : 0.055,
+      0.053,
+      0.049,
+    );
+    cyl(torso, dog ? 0x278c8b : 0xc63c57, 0, 0.089, 0.284, 0.346, 0.096);
+    ball(torso, gold, 0, 0.026, 0.617, 0.074);
+    ball(tail, fur, 0, 0.225, -0.167, 0.099, 0.34, 0.091).rotation.x = -0.59;
+    ball(tail, cream, 0, 0.495, -0.312, 0.104, 0.16, 0.104);
+    if (!dog) ball(tail, cream, 0.073, 0.613, -0.31, 0.158, 0.086, 0.092);
+  }
+  companion = { kind, torso, head, feet, ears, tail, phase: 0, weight: 0 };
+}
+
+function animateBuddy(t, dt) {
+  if (!companion) return;
+  const { kind, torso, head, feet, ears, tail } = companion;
+  const p = buddy.position,
+    x = p.x,
+    z = p.z;
+  if (active) followTrail(p, 1.58, 0.83, dt, pet.visible ? pet.position : null);
+  else p.set(player.position.x + 1.5, 0, player.position.z + 0.44);
+  const dx = p.x - x,
+    dz = p.z - z,
+    distance = active ? Math.hypot(dx, dz) : 0;
+  const moving = distance > 0.25 * dt,
+    blend = 1 - Math.exp(-13 * dt);
+  const turn = (moving ? Math.atan2(dx, dz) : 0) - buddy.rotation.y;
+  buddy.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * blend;
+  companion.phase =
+    (companion.phase + Math.min(distance * 3.2, dt * 19)) % (2 * pi);
+  companion.weight += (Number(moving) - companion.weight) * blend;
+  const w = companion.weight,
+    phase = companion.phase;
+  const aqua = kind === 3,
+    dog = kind === 1;
+  const lift = aqua ? 0.79 + 0.1 * Math.sin(3 * t) : 0;
+  torso.position.y =
+    0.49 +
+    lift +
+    0.016 * Math.sin(3 * t) +
+    w * 0.109 * Math.abs(Math.sin(phase));
+  torso.rotation.y = aqua
+    ? 0.17 * Math.sin(4 * t)
+    : 0.062 * w * Math.sin(phase);
+  head.rotation.z = (1 - w) * 0.19 * Math.sin(2 * t);
+  head.rotation.x = -0.14 + 0.09 * w * Math.sin(2 * phase);
+  tail.rotation.y = dog
+    ? 0.82 * Math.sin(t * 12)
+    : aqua
+      ? 0.64 * Math.sin(t * 4)
+      : 0.86 * Math.sin(t * 2);
+  tail.rotation.z = dog ? 0.37 * Math.cos(12 * t) : 0.32 * Math.sin(t * 2);
+  for (const { ear, s } of ears)
+    ear.rotation.z =
+      s *
+      (aqua
+        ? 0.15 * Math.cos(5 * t)
+        : dog
+          ? 0.26 * w * Math.sin(phase * 2)
+          : 0.06 * Math.sin(3 * t));
+  for (const { paw, s, end } of feet) {
+    const stride = s * end * (aqua ? Math.sin(5 * t) : w * Math.sin(phase));
+    paw.position.z = end * 0.294 + 0.153 * stride;
+    paw.position.y = 0.15 + lift + 0.142 * Math.max(0, stride);
+  }
+}
+function petPicker(parent, selected) {
+  const label = document.createElement("label");
+  label.textContent = "Travel companion";
+  const options = document.createElement("div");
+  options.style.cssText = "display:flex;gap:5px;flex-wrap:wrap";
+  parent.append(label, options);
+  for (const [i, name] of petNames.entries()) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = name;
+    b.style.cssText = "font-size:14px;padding:7px 10px;margin:0;flex:auto";
+    b.setAttribute("aria-pressed", String(i === selected));
+    if (i === selected) b.style.background = "#ffcb58";
+    b.onclick = () => {
+      adopt(i);
+      for (const el of options.children) {
+        el.style.background = el === b ? "#ffcb58" : "";
+        el.setAttribute("aria-pressed", String(el === b));
+      }
+      if (active) {
+        for (const state of [S, checkpoint, chapterStart])
+          if (state) state.buddy = i;
+        save();
+        $("modal").close();
+        notify(i ? name + " joined you!" : "Your pet is resting at home.");
+      }
+    };
+    options.append(b);
+  }
+}
+const petPanel = document.createElement("div");
+$("cloak").after(petPanel);
+petPicker(petPanel, 0);
+adopt(0);
 function settings() {
   modal(
-    '<h2>Village menu</h2><p>Progress saves in this browser when storage is available. This is a teaching simulation. Commands never reach your machine or a real server.</p><p>Talk to the nearest villager for tips. Click landmarks to travel. Press Walk and use WASD or arrows, then Enter to type. Use the map to return to a directory.</p><button onclick="restartChapter()">Restart chapter</button><button onclick="downloadSave()">Export progress record</button><button onclick="if(confirm(\'Erase this adventure and create a new avatar?\')){localStorage.removeItem(key);location.reload()}">New adventure</button><p><button onclick="$(\'modal\').close()">Back to village</button></p>',
+    '<h2>Village menu</h2><div id="petMenu"></div><p>Progress saves in this browser when storage is available. This is a teaching simulation. Commands never reach your machine or a real server.</p><p>Talk to the nearest villager for tips. Click landmarks to travel. Press Walk and use WASD or arrows, then Enter to type. Use the map to return to a directory.</p><button onclick="restartChapter()">Restart chapter</button><button onclick="downloadSave()">Export progress record</button><button onclick="if(confirm(\'Erase this adventure and create a new avatar?\')){localStorage.removeItem(key);location.reload()}">New adventure</button><p><button onclick="$(\'modal\').close()">Back to village</button></p>',
   );
+  petPicker($("petMenu"), companion?.kind || 0);
 }
 function restartChapter() {
   if (
@@ -2938,6 +3302,7 @@ window.onblur = () => (keysDown = {});
 function begin() {
   active = true;
   guise = S.name;
+  adopt(petNames[S.buddy] ? S.buddy : 0);
   look = S.look;
   dress();
   angle = 0;
@@ -2965,6 +3330,7 @@ $("start").onsubmit = (e) => {
     name,
     user: name,
     look,
+    buddy: companion?.kind || 0,
     cwd: home(name),
     host: "shellwood",
     shellwood: newHost(name),
@@ -3035,6 +3401,8 @@ function frame(now) {
     el.style.left = (a.x + 1) * 50 + "%";
     el.style.top = (1 - a.y) * 50 + "%";
   }
+  animateFish(t);
+  animateBuddy(t, dt);
   wildlife(t);
   renderer.render(scene, cam);
 }
