@@ -3070,6 +3070,27 @@ for (const row of [
 ])
   task(...row);
 const rivals = ["Bramble", "Scribble", "Cog", "Mist", "Linus"];
+// The relay shares one clock. Allow five task intervals for the two sailings,
+// checksum checks, backup selection, extraction and safe unmount.
+const stormChapter = exams.find((i) => levels[i] === 10);
+chapters[stormChapter].push([
+  "Storm Recovery • Check both island backups, identify the damaged disk, restore your practice home and unmount before Mist finishes.",
+  "@storm",
+]);
+briefs[stormChapter] +=
+  "\n\nStorm Recovery is the final task. The clock keeps running at sea. Compare both home.tar.gz files against /trusted/home.sha256, flag the damaged disk and restore the verified copy into ~. Leave all disks unmounted. Your normal home and island files are safe.";
+function raceSeconds(tempo) {
+  return (chapters[S.ch].length - 1 + (S.ch === stormChapter ? 4 : 0)) * tempo;
+}
+function finishStormExam(attempt) {
+  if (!attempt || fight !== attempt || lesson()?.[1] !== "@storm") return;
+  raceFrame(performance.now());
+  if (fight !== attempt) return;
+  voyage.abortExam();
+  if (!attempt.practice) S.rescueWon = true;
+  complete(attempt);
+  refresh();
+}
 const isBattle = () => exams.includes(S.ch),
   finalIndex = chapters.length - 1;
 const rivalBot = group(scene);
@@ -3149,7 +3170,9 @@ function endRepeat() {
   advice = undoState = null;
   refresh(true);
 }
-function complete() {
+function complete(attempt) {
+  if (lesson()?.[1] === "@storm" && (!fight || attempt !== fight)) return;
+
   if (repeatState) {
     endRepeat();
     notify("Practice complete • back to your task");
@@ -3205,7 +3228,7 @@ function playRace(tempo) {
   }
   S.race.pace = tempo;
   fight = {
-    limit: (chapters[S.ch].length - 1) * tempo,
+    limit: raceSeconds(tempo),
     practice: tempo === 0,
     last: performance.now(),
   };
@@ -3227,7 +3250,17 @@ function raceFrame(now) {
   $("timer").textContent = fight.practice
     ? "Rehearsal"
     : Math.ceil(Math.max(0, fight.limit - S.race.elapsed)) + "s";
+  if (lesson()?.[1] === "@storm") {
+    if (typeof voyage !== "undefined") voyage?.examClock();
+    const bucket = Math.floor(S.race.elapsed / 10);
+    if (!fight.practice && bucket !== fight.savedBucket && !overTime()) {
+      fight.savedBucket = bucket;
+      save();
+    }
+  }
   if (overTime()) {
+    if (typeof voyage !== "undefined") voyage?.abortExam();
+
     const msg =
       rivals[exams.indexOf(S.ch)] +
       " reached the finish. Your earlier levels are safe. Try a slower pace or rehearse.";
@@ -3302,9 +3335,7 @@ function lessonDialog(msg = "") {
         "choices",
         caption +
           (seconds
-            ? " • " +
-              Math.ceil((seconds * (chapters[S.ch].length - 1)) / 60) +
-              " min"
+            ? " • " + Math.ceil(raceSeconds(seconds) / 60) + " min"
             : ""),
         () => playRace(seconds),
         seconds === 30,
@@ -3349,6 +3380,15 @@ function promptUI() {
   if (!l) return;
   if (exam && !fight) {
     addButton("help", "Choose race pace", () => lessonDialog(), true);
+    return;
+  }
+  if (l[1] === "@storm") {
+    addButton(
+      "help",
+      "⚡ Start Storm Recovery",
+      () => startRecovery(fight),
+      true,
+    );
     return;
   }
   if (l[1] === "?") {
@@ -8001,8 +8041,8 @@ function frame(now) {
   last = now;
   let t = now / 1000,
     ratio = innerWidth / innerHeight;
-  if (typeof voyage !== "undefined" && voyage) return voyage.render(t, dt);
   raceFrame(now);
+  if (typeof voyage !== "undefined" && voyage) return voyage.render(t, dt);
   if (interior) {
     renderInterior(t, dt);
     return;

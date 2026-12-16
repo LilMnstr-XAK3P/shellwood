@@ -8,8 +8,16 @@ function canSail() {
 }
 // A fresh snapshot for each attempt. The damaged home and challenge disks
 // exist only in memory, isolated from the lesson and normal sailing saves.
-async function startRecovery() {
-  if (!canSail() || voyage) return;
+function stormActive(attempt) {
+  return (
+    !!attempt &&
+    typeof fight !== "undefined" &&
+    fight === attempt &&
+    lesson()?.[1] === "@storm"
+  );
+}
+async function startRecovery(exam = null) {
+  if (voyage || (exam ? !stormActive(exam) : !canSail())) return;
   const root = home(S.name),
     rows = [];
   for (const [p, f] of Object.entries(host().fs)) {
@@ -35,9 +43,10 @@ async function startRecovery() {
     );
     return;
   }
-  if (!canSail() || voyage) return;
+  if (voyage || (exam ? !stormActive(exam) : !canSail())) return;
   const copies = Math.random() < 0.5 ? [original, broken] : [broken, original];
   const drill = {
+    exam,
     digest,
     original,
     checked: new Map(),
@@ -58,12 +67,12 @@ async function startRecovery() {
 function recoveryButton() {
   const b = document.createElement("button");
   b.textContent = S.rescueWon ? "★ Replay Storm Recovery" : "⚡ Storm Recovery";
-  b.onclick = startRecovery;
+  b.onclick = () => startRecovery();
   return b;
 }
 
 function setSail(session) {
-  if (voyage || !canSail()) return;
+  if (voyage || (!canSail() && !stormActive(session?.exam))) return;
   if ($("modal").open) $("modal").close();
   if (interior) leaveInterior();
   stopJourney();
@@ -379,8 +388,64 @@ function buildOcean() {
     print(rescueHint());
     field.focus();
   };
+  const choice = document.createElement("div");
+  choice.id = "stormChoice";
+  rescueCard.append(choice);
+  const clock = document.createElement("b");
+  clock.id = "stormTime";
+  clock.hidden = true;
+  $("seaTop").prepend(clock);
+  function examClock() {
+    if (!rescue?.exam) return;
+    const t = $("timer").textContent;
+    if (clock.textContent !== t) clock.textContent = t;
+    clock.style.color =
+      !rescue.exam.practice && parseInt(t) <= 60 ? "#ffad90" : "#ffdf71";
+  }
+  function showChoice(r) {
+    choice.hidden = !(r.exam && r.checked.size === 2 && !r.identified);
+    if (choice.hidden) return;
+    $("rescueGoal").textContent = "Which disk holds the corrupted backup?";
+    choice.replaceChildren();
+    for (const a of disks) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = a.name;
+      b.onclick = () => {
+        if (rescue !== r || r.identified) return;
+        if (r.checked.get(a.name)) {
+          print(
+            "That copy matches the trusted checksum. Choose the disk that failed.",
+          );
+          return;
+        }
+        r.identified = a.name;
+        print(
+          "Corruption identified on " +
+            a.name +
+            ". Restore the verified archive into ~.",
+        );
+        updateRescue();
+        field.focus();
+      };
+      choice.append(b);
+    }
+  }
+
   const manifest = "/trusted/home.sha256";
   function rescueHint() {
+    if (rescue.exam && !rescue.exam.practice) {
+      if (!discovered) return "Discover the disks, then steer to an island.";
+      if (rescue.restored) return "Unmount the disk to finish the relay.";
+      if (!mounted) return "Sail to a backup and mount it under /mnt.";
+      if (!rescue.checked.has(mounted.name))
+        return "Check home.tar.gz against " + manifest + ".";
+      if (rescue.checked.size < 2)
+        return "Unmount this disk and check the other island.";
+      return rescue.identified
+        ? "Restore the verified archive into ~ and unmount."
+        : "Identify the corrupted disk in the terminal.";
+    }
     if (rescue.won)
       return "Inspect your restored files with ls -a ~, then return to town.";
     if (!discovered)
@@ -433,6 +498,9 @@ function buildOcean() {
     );
   }
   function updateRescue() {
+    clock.hidden = !rescue?.exam;
+    $("seaTitle").hidden = !!rescue?.exam;
+    if (rescue?.exam) examClock();
     rescueCard.hidden = !rescue;
     ui.classList.toggle("rescuing", !!rescue);
     if (!rescue) return;
@@ -449,6 +517,11 @@ function buildOcean() {
           : r.checked.size < 2
             ? "Check both copies with sha256sum."
             : "Extract the verified archive into ~ with tar.";
+    showChoice(r);
+    if (r.exam) {
+      $("seaExit").textContent = "Back to relay";
+      return;
+    }
     $("seaExit").textContent = r.won ? "Return to town" : "Quit challenge";
   }
   function rescueMark(a) {
@@ -458,6 +531,7 @@ function buildOcean() {
   function winRescue() {
     if (!rescue.restored || mounted || rescue.won) return "";
     rescue.won = true;
+    if (rescue.exam) return "";
     if (!(typeof repeatState !== "undefined" && repeatState)) {
       for (const state of [S, checkpoint, chapterStart, undoState])
         if (state) state.rescueWon = true;
@@ -475,12 +549,16 @@ function buildOcean() {
       fail(
         "Check the two island archives with sha256sum before extracting either one.",
       );
+    if (rescue.exam && !rescue.identified)
+      fail("Identify the corrupted disk before restoring.");
+    const session = rescue;
     const candidate = nodes.get(absolute(a[0]));
     if (!candidate?.archive) fail("Choose a verified home.tar.gz archive.");
     if ((await fileDigest(candidate)) !== rescue.digest)
       fail(
         "FAILED. The checksum differs. Your practice home is safe. Select the copy marked OK.",
       );
+    if (rescue !== session) fail("Attempt ended.");
     const dir = a[1] === "-C" ? absolute(a[2]) : cwd;
     if (dir !== home(S.name) || a.length > (a[1] === "-C" ? 3 : 1))
       fail(
@@ -802,9 +880,11 @@ function buildOcean() {
       disk.label.hidden = true;
     }
     terminal(
-      rescue
-        ? "A storm swept away your practice home. One of two island backups is damaged. Check both against /trusted/home.sha256 and restore the good one. Your real files are safe. Type hint for the next step."
-        : "Run lsblk to discover disks. Use ls ~ to see your home files. Type help for backup and restore examples.",
+      rescue?.exam
+        ? "Mist’s final task • Inspect both home.tar.gz archives using sha256sum. The trusted copy of the checksum is /trusted/home.sha256. Flag the corrupted disk, restore your practice home and unmount. Leaving the challenge resets this task but the relay clock continues."
+        : rescue
+          ? "A storm swept away your practice home. One of two island backups is damaged. Check both against /trusted/home.sha256 and restore the good one. Your real files are safe. Type hint for the next step."
+          : "Run lsblk to discover disks. Use ls ~ to see your home files. Type help for backup and restore examples.",
     );
   }
   function absolute(value) {
@@ -965,6 +1045,14 @@ function buildOcean() {
       mounted = disk;
       readOnly = !!rescue || ro;
       mountAt = path;
+      if (rescue?.exam && !rescue.exam.practice)
+        return (
+          disk.name +
+          " mounted at " +
+          path +
+          ". Trusted checksum in " +
+          manifest
+        );
       if (rescue)
         return (
           disk.name +
@@ -1034,6 +1122,7 @@ function buildOcean() {
         requireAccess(nodes, parent(dest), old ? 1 : 3);
         if (old) requireAccess(nodes, dest, 2);
       }
+      const session = rescue;
       return sha256Command(
         operands,
         (p) => {
@@ -1045,6 +1134,7 @@ function buildOcean() {
         rescue
           ? (file, digest) => {
               if (
+                rescue !== session ||
                 !mounted ||
                 file !== rescue.volumes[mounted.name]["/home.tar.gz"]
               )
@@ -1053,6 +1143,7 @@ function buildOcean() {
             }
           : null,
       ).then((text) => {
+        if (rescue !== session) return "";
         if (rescue && mounted && rescue.checked.has(mounted.name) && !dest)
           return text + "\n" + rescueHint();
         if (!dest) return text;
@@ -1164,6 +1255,7 @@ function buildOcean() {
   consoleBox.onsubmit = async (e) => {
     e.preventDefault();
     if (hashing) return;
+    const session = rescue;
     const line = field.value.trim();
     if (!line) return;
     print(cwd + " $ " + line);
@@ -1184,6 +1276,11 @@ function buildOcean() {
       }
     } catch (error) {
       result = error.message;
+    }
+    if (session !== rescue) return;
+    if (rescue?.exam && rescue.won) {
+      finishStormExam(rescue.exam);
+      return;
     }
     if (rescue) updateRescue();
     if (result) {
@@ -1222,9 +1319,10 @@ function buildOcean() {
     resetDeck();
     updateRescue();
   }
-  function finish() {
-    if (hashing) return;
-    if (mounted) return leaveWarning();
+  function finish(force = false) {
+    if (force !== true && hashing) return;
+    if (force !== true && mounted) return leaveWarning();
+    if (rescue?.exam && force !== true) save();
     player.add(body);
     body.scale.setScalar(1);
     body.position.set(0, 0, 0);
@@ -1581,7 +1679,14 @@ function buildOcean() {
     );
     renderer.render(sea, camera);
   }
-  return { start, render };
+  return {
+    start,
+    render,
+    examClock,
+    abortExam() {
+      if (rescue?.exam) finish(true);
+    },
+  };
 }
 
 // Both shells store simulated tar members, not host files. Keep the original

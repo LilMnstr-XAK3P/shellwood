@@ -76,6 +76,7 @@ dialog{width:min(630px,94vw);max-height:90dvh;color:inherit}dialog::backdrop{bac
 #voyage.rescuing #deckLog{height:clamp(68px,23dvh,195px)}
 #voyage #rescueCard button{padding:4px 12px;font-size:13px}
 @media(max-height:540px){#rescueCard{font-size:12px;padding:4px}#rescueDisks{font-size:11px}#voyage.rescuing #deck{top:50%}}
+#stormChoice:not([hidden]){display:flex;gap:10px;margin-top:6px}#stormTime{font:800 19px monospace}#voyage.rescuing #deck{max-height:calc(100dvh - 135px);top:50%}
 </style>
 <body>
 <div id="pins"></div>
@@ -102,10 +103,10 @@ dialog{width:min(630px,94vw);max-height:90dvh;color:inherit}dialog::backdrop{bac
 new ResizeObserver(([entry]) => document.documentElement.style.setProperty("--barHeight", entry.target.offsetHeight + "px")).observe(document.getElementById("bottomBar"));
 </script>
 <script src="three.min.js"></script>
-<script src="voyage.js?v=rescue1"></script>
+<script src="voyage.js?v=relay1"></script>
 <link rel="preload" href="voices/tux-preview.mp3" as="fetch" crossorigin>
 <script src="sound.js?v=cast2"></script>
-<script src="game.js?v=rescue1"></script>
+<script src="game.js?v=relay1"></script>
 <script>
 try {
   if(localStorage.getItem("shellwood-v1")){
