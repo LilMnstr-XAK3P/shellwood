@@ -612,7 +612,7 @@ function buildOcean() {
   function shipCommand(line) {
     const words =
       line
-        .match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g)
+        .match(/>>|>|(?:[^\s>"']+|"[^"]*"|'[^']*')+/g)
         ?.map((x) => x.replace(/["']/g, "")) || [];
     if (words[0] === "sudo") words.shift();
     const cmd = words.shift(),
@@ -621,29 +621,32 @@ function buildOcean() {
     if (cmd === "backup" || (cmd === "help" && src === "backup")) {
       const disk = mountAt || "/mnt";
       return [
-        "Home backup • after mounting",
-        "tar -cf ~/home.tar -C ~ .",
-        "gzip ~/home.tar",
-        "cp ~/home.tar.gz " + disk + "/",
-        "tar -tzf " + disk + "/home.tar.gz",
-        "Or do both steps on the island with tar -czf " +
-          disk +
-          "/home.tar.gz -C ~ .",
-        "Restore • copy it back first",
-        "cp " + disk + "/home.tar.gz ~/",
-        "cd /",
+        "Back up and verify • after mounting",
+        "cd ~",
+        "tar -czf home.tar.gz -C ~ .",
+        "sha256sum home.tar.gz > home.sha256",
+        "cp home.tar.gz " + disk + "/",
+        "cd " + disk,
+        "sha256sum -c ~/home.sha256",
+        "Keep the original checksum at home. Only copy back after OK.",
+        "cp home.tar.gz ~/",
+        "cd ~",
         "umount " + disk,
         typeof level === "function" && level() < 3
-          ? "Village archives unlock at Level 3. Then return to town and run"
-          : "Return to town. In the village terminal run",
+          ? "In the village at Level 3 run"
+          : "In the village run",
+        "cd ~",
+        "sha256sum -c home.sha256",
+        "Only restore after OK. FAILED means stop and check the source.",
         "mkdir ~/recovery",
         "tar -xzf ~/home.tar.gz -C ~/recovery",
         "ls -a ~/recovery",
         "Extracting into ~ replaces matching files.",
+        "For separate steps use tar -cf home.tar -C ~ . then gzip home.tar before hashing.",
       ].join("\n");
     }
     if (cmd === "help")
-      return "lsblk → Steer → tap an island → mount /dev/sdb /mnt (example) → Land.\nTry ls /mnt and cat /mnt/chart.txt. Leave with cd / then umount /mnt.\nBack up: cp ~/welcome.txt /mnt/\nRestore: cp /mnt/welcome.txt ~/restored.txt\nBring home: cp /mnt/chart.txt ~/\nUse ls ~ to see your files. cp replaces an existing file. Use cp -n to skip it or cp -r for folders. For tar and gzip instructions, type help backup.";
+      return "lsblk → Steer → tap an island → mount /dev/sdb /mnt (example) → Land.\nTry ls /mnt and cat /mnt/chart.txt. Leave with cd / then umount /mnt.\nBack up: cp ~/welcome.txt /mnt/\nRestore: cp /mnt/welcome.txt ~/restored.txt\nBring home: cp /mnt/chart.txt ~/\nUse ls ~ to see your files. cp replaces an existing file. Use cp -n to skip it or cp -r for folders. Type help backup to practice tar, gzip and sha256sum -c.";
     if (cmd === "clear") {
       output.textContent = "";
       return "";
@@ -748,7 +751,7 @@ function buildOcean() {
             "/\nRestore: cp " +
             path +
             "/welcome.txt ~/restored.txt\n") +
-        "Type help backup for tar and gzip. Choose Steer to land."
+        "Type help backup to verify backups with sha256sum. Choose Steer to land."
       );
     }
     if (cmd === "umount") {
@@ -767,6 +770,50 @@ function buildOcean() {
       return name + " unmounted. Choose Steer to return to the boat.";
     }
     const nodes = deckNodes();
+    if (cmd === "sha256sum") {
+      const operands = words.slice(),
+        index = operands.findIndex((w) => w === ">" || w === ">>");
+      let dest,
+        append = false,
+        old;
+      if (index !== -1) {
+        if (index !== operands.length - 2)
+          fail("Specify one checksum output file.");
+        append = operands[index] === ">>";
+        dest = absolute(operands[index + 1]);
+        operands.splice(index);
+        old = nodes.get(dest);
+        if (!onDisk(dest) && !inHome(dest))
+          fail("Save checksums in ~ or on a mounted island.");
+        if ((onDisk(dest) && readOnly) || old?.protected)
+          fail("Read-only destination.");
+        if (nodes.get(parent(dest))?.text !== null)
+          fail("Missing destination directory.");
+        if (old && (old.text === null || old.archive || old.z))
+          fail("Choose a separate checksum text file.");
+        requireAccess(nodes, parent(dest), old ? 1 : 3);
+        if (old) requireAccess(nodes, dest, 2);
+      }
+      return sha256Command(
+        operands,
+        (p) => {
+          requireAccess(nodes, p, 4);
+          return nodes.get(p);
+        },
+        absolute,
+        dest,
+      ).then((text) => {
+        if (!dest) return text;
+        commitFiles(
+          new Map([
+            [dest, { text: (append && old ? old.text : "") + text + "\n" }],
+          ]),
+        );
+        return (
+          "Saved " + dest + ". Check from the directory containing the copy."
+        );
+      });
+    }
     if (["tar", "gzip", "gunzip"].includes(cmd)) {
       const { a, flags } =
         cmd === "tar" ? tarOptions(words) : { a: words, flags: "" };
@@ -859,8 +906,10 @@ function buildOcean() {
       ? "Linux spells it umount. Try umount " + (mountAt || "/mnt") + "."
       : "Unknown ship command. Type help.";
   }
-  consoleBox.onsubmit = (e) => {
+  let hashing = false;
+  consoleBox.onsubmit = async (e) => {
     e.preventDefault();
+    if (hashing) return;
     const line = field.value.trim();
     if (!line) return;
     print(cwd + " $ " + line);
@@ -869,6 +918,16 @@ function buildOcean() {
     let result;
     try {
       result = shipCommand(line);
+      if (result instanceof Promise) {
+        hashing = true;
+        field.readOnly = true;
+        try {
+          result = await result;
+        } finally {
+          hashing = false;
+          field.readOnly = false;
+        }
+      }
     } catch (error) {
       result = error.message;
     }
@@ -904,6 +963,7 @@ function buildOcean() {
     resetDeck();
   }
   function finish() {
+    if (hashing) return;
     if (mounted) return leaveWarning();
     player.add(body);
     body.scale.setScalar(1);
@@ -1506,4 +1566,116 @@ function villageArchive(cmd, args, flags, user) {
       if (typeof sameLinks === "function") sameLinks(host());
     },
   });
+}
+
+// A simulated tar file stores its members separately from its display text.
+// Serialize those members deterministically so renames, copies and LMS
+// round trips do not change the digest. Plain files use their UTF-8 bytes.
+async function fileDigest(file) {
+  if (!globalThis.crypto?.subtle)
+    fail("SHA-256 needs a secure browser context. Open the game over HTTPS.");
+  let data = file.text;
+  if (file.archive || file.z) {
+    data = JSON.stringify(
+      [
+        "Shellwood archive v1",
+        !!file.z,
+        file.archive ?? null,
+        file.gzText ?? null,
+        file.text,
+      ],
+      (_, value) => {
+        if (!value || typeof value !== "object" || Array.isArray(value))
+          return value;
+        return Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map((k) => [k, value[k]]),
+        );
+      },
+    );
+  }
+  const bytes = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(data),
+  );
+  return Array.from(new Uint8Array(bytes), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
+// A manifest's relative names are resolved in the current directory. This
+// lets students leave the trusted original at home and check a mounted copy.
+async function sha256Command(words, open, resolve, outputPath) {
+  const files = [];
+  let check = false,
+    options = true;
+  for (const name of words) {
+    if (options && name === "--") {
+      options = false;
+      continue;
+    }
+    if (options && (name === "-c" || name === "--check")) {
+      check = true;
+      continue;
+    }
+    if (options && name.startsWith("-"))
+      fail("Use sha256sum FILE or sha256sum -c CHECKSUM_FILE.");
+    files.push(name === "~" || name.startsWith("~/") ? resolve(name) : name);
+  }
+  if (!files.length)
+    fail(check ? "Name a checksum file." : "Name a file to hash.");
+  const rows = [];
+  function input(name) {
+    const p = resolve(name);
+    if (outputPath === p)
+      fail("Choose a separate output file, such as home.sha256.");
+    const f = open(p);
+    if (f.text === null) fail(name + ": Is a directory.");
+    return f;
+  }
+  if (!check) {
+    for (const name of files)
+      rows.push((await fileDigest(input(name))) + "  " + name);
+    return rows.join("\n");
+  }
+  for (const file of files) {
+    const manifest = input(file);
+    if (manifest.z || manifest.archive)
+      fail("Use the text checksum file with -c, not the archive.");
+    const lines = manifest.text
+      .split(/\r?\n/)
+      .filter((line) => line.trim() && !line.startsWith("#"));
+    if (!lines.length) fail(file + ": No checksums found.");
+    for (const line of lines) {
+      const match = line.match(/^([a-f0-9]{64}) [ *](.+)$/i);
+      if (!match)
+        fail(
+          file +
+            ": Invalid checksum line. Create it with sha256sum home.tar.gz > home.sha256",
+        );
+      const [, expected, name] = match;
+      let f;
+      if (outputPath === resolve(name)) fail("Choose a separate output file.");
+      try {
+        f = input(name);
+      } catch (e) {
+        rows.push(
+          name +
+            ": FAILED open or read. " +
+            e.message +
+            " Check your working directory with pwd.",
+        );
+        continue;
+      }
+      const same = (await fileDigest(f)) === expected.toLowerCase();
+      rows.push(
+        name +
+          (same
+            ? ": OK"
+            : ": FAILED. Do not restore this copy. Recopy the trusted original and check again."),
+      );
+    }
+  }
+  return rows.join("\n");
 }

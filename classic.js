@@ -3442,21 +3442,18 @@ function execute(line, onDirectory) {
       out = c === "ping" ? "Reply from pine • 1 received" : "192.0.2.20 pine";
       break;
     case "sha256sum":
-      need(1);
-      {
-        let text = read(p);
-        return crypto.subtle
-          .digest("SHA-256", new TextEncoder().encode(text))
-          .then((data) => {
-            out =
-              [...new Uint8Array(data)]
-                .map((v) => v.toString(16).padStart(2, "0"))
-                .join("") +
-              "  " +
-              b;
-            finish();
-          });
-      }
+      return sha256Command(
+        a,
+        (v) => {
+          read(v);
+          return fs[physical(v)];
+        },
+        path,
+        red ? dest : null,
+      ).then((text) => {
+        out = text;
+        finish();
+      });
     case "ssh-keygen":
     case "ssh-copy-id":
     case "ssh": {

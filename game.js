@@ -2055,7 +2055,7 @@ task(
 unit(
   3,
   "Workshop and archives",
-  "Create directories with mkdir and files with touch. Use cp to copy, mv to move or rename, rm to remove files and rmdir to remove empty directories. Check the destination first.\n\nTwo hard links are two names for one inode. A symbolic link stores a path and can dangle if its target moves. tar bundles a tree. Add z for gzip compression. Inspect an archive before extracting. To back up your home, run tar -cf ~/home.tar -C ~ . then gzip ~/home.tar. The dot includes hidden files. Copy ~/home.tar.gz to a mounted island. To restore safely, bring it home, run mkdir ~/recovery and tar -xzf ~/home.tar.gz -C ~/recovery.",
+  "Create directories with mkdir and files with touch. Use cp to copy, mv to move or rename, rm to remove files and rmdir to remove empty directories. Check the destination first.\n\nTwo hard links are two names for one inode. A symbolic link stores a path and can dangle if its target moves. tar bundles a tree. Add z for gzip compression. Inspect an archive before extracting. To back up your home, run tar -cf ~/home.tar -C ~ . then gzip ~/home.tar. The dot includes hidden files. From home, run sha256sum home.tar.gz > home.sha256 to save a trusted checksum. Copy ~/home.tar.gz to a mounted island. Run sha256sum -c ~/home.sha256 from the island mount point and again from home before extracting. Proceed only if the check says OK. To restore safely, bring it home, run mkdir ~/recovery and tar -xzf ~/home.tar.gz -C ~/recovery.",
   "mkdir touch cp mv rm rmdir ln readlink tar gzip gunzip stat",
 );
 for (const row of [
@@ -3942,7 +3942,7 @@ function splitShell(line) {
 const commandList =
   "pwd whoami cd ls type file mkdir touch cp mv rm rmdir echo head tail cat less nano vim sudo su exit useradd groupadd usermod chmod chgrp chown id systemctl journalctl ip getent ping sha256sum ssh-keygen ssh-copy-id ssh ln readlink stat tar gzip gunzip more sort uniq wc cut tr tee grep find which whereis groups umask passwd chage ps jobs sleep kill top bg fg dnf lspci lsmod lsblk modprobe mount umount du df dd restorecon getenforce sestatus bash date crontab tree";
 const commands = commandList.split(" ");
-Object.assign(unlocks, { getent: 6, tree: 8, "-i": 9 });
+Object.assign(unlocks, { sha256sum: 3, getent: 6, tree: 8, "-i": 9 });
 function parse(line) {
   let words = splitShell(line),
     red = "",
@@ -4527,7 +4527,7 @@ function execute(line, onDirectory) {
   };
   if (sudo) gate("sudo");
   gate(c);
-  if ((red || input || pipe.length) && level() < 4)
+  if ((input || pipe.length || (red && c !== "sha256sum")) && level() < 4)
     fail("Pipes and redirection unlock in Level 4.");
   if (c === "__tick" && !clockAction) fail("Use the clock tower.");
   sameLinks(h);
@@ -5791,23 +5791,16 @@ function execute(line, onDirectory) {
       out = c === "ping" ? "Reply from pine • 1 received" : "192.0.2.20 pine";
       break;
     case "sha256sum":
-      if (!a.length) fail("Supply a file");
-      return Promise.all(
-        a.map(async (v) => {
-          const data = await crypto.subtle.digest(
-            "SHA-256",
-            new TextEncoder().encode(read(path(v))),
-          );
-          return (
-            [...new Uint8Array(data)]
-              .map((n) => n.toString(16).padStart(2, "0"))
-              .join("") +
-            "  " +
-            v
-          );
-        }),
-      ).then((rows) => {
-        out = rows.join("\n");
+      return sha256Command(
+        a,
+        (v) => {
+          read(v);
+          return fs[physical(v)];
+        },
+        path,
+        red ? dest : null,
+      ).then((text) => {
+        out = text;
         finish();
       });
     case "ssh-keygen":
