@@ -6,7 +6,63 @@ function canSail() {
     active && S.host === "shellwood" && !(typeof fight !== "undefined" && fight)
   );
 }
-function setSail() {
+// A fresh snapshot for each attempt. The damaged home and challenge disks
+// exist only in memory, isolated from the lesson and normal sailing saves.
+async function startRecovery() {
+  if (!canSail() || voyage) return;
+  const root = home(S.name),
+    rows = [];
+  for (const [p, f] of Object.entries(host().fs)) {
+    if (!p.startsWith(root + "/")) continue;
+    const row = [p.slice(root.length + 1), f.text, f.mode, f.link ?? null];
+    if (f.archive || f.z || f.id)
+      row.push({ archive: f.archive, z: f.z, gzText: f.gzText, id: f.id });
+    rows.push(row);
+  }
+  if (!rows.some((row) => row[1] !== null && !row[3]))
+    rows.push([".rescue-note", "The village is safe.\n", "600", null]);
+  rows.sort((a, b) => a[0].localeCompare(b[0]));
+  const original = { text: "[archive]\n", archive: clone(rows), z: true };
+  const broken = clone(original);
+  const changed = broken.archive.find((row) => row[1] !== null && !row[3]);
+  changed[1] += "\uFFFD";
+  let digest;
+  try {
+    digest = await fileDigest(original);
+  } catch (error) {
+    modal(
+      "<h2>Recovery challenge</h2><p>Open Shellwood over HTTPS to enable SHA-256 verification.</p>",
+    );
+    return;
+  }
+  if (!canSail() || voyage) return;
+  const copies = Math.random() < 0.5 ? [original, broken] : [broken, original];
+  const drill = {
+    digest,
+    original,
+    checked: new Map(),
+    restored: false,
+    won: false,
+    files: {
+      [root]: { text: null, mode: "750", owner: S.name, group: S.name },
+    },
+    volumes: Object.fromEntries(
+      ["/dev/sdb", "/dev/mmcblk0"].map((name, i) => [
+        name,
+        { "/home.tar.gz": copies[i] },
+      ]),
+    ),
+  };
+  setSail(drill);
+}
+function recoveryButton() {
+  const b = document.createElement("button");
+  b.textContent = S.rescueWon ? "★ Replay Storm Recovery" : "⚡ Storm Recovery";
+  b.onclick = startRecovery;
+  return b;
+}
+
+function setSail(session) {
   if (voyage || !canSail()) return;
   if ($("modal").open) $("modal").close();
   if (interior) leaveInterior();
@@ -15,7 +71,7 @@ function setSail() {
   keysDown = {};
   archipelago ??= buildOcean();
   voyage = archipelago;
-  voyage.start();
+  voyage.start(session?.volumes ? session : null);
 }
 function buildOcean() {
   const sea = new T.Scene(),
@@ -311,7 +367,158 @@ function buildOcean() {
     folders,
     history,
     historyIndex;
-  const disks = islands.slice(1);
+  let disks = islands.slice(1);
+  let rescue = null;
+  const rescueCard = document.createElement("section");
+  rescueCard.id = "rescueCard";
+  rescueCard.hidden = true;
+  rescueCard.innerHTML =
+    '<div><b>⚡ Storm Recovery</b><button type="button">Hint</button></div><div id="rescueDisks"></div><div id="rescueGoal" aria-live="polite"></div>';
+  consoleBox.prepend(rescueCard);
+  rescueCard.querySelector("button").onclick = () => {
+    print(rescueHint());
+    field.focus();
+  };
+  const manifest = "/trusted/home.sha256";
+  function rescueHint() {
+    if (rescue.won)
+      return "Inspect your restored files with ls -a ~, then return to town.";
+    if (!discovered)
+      return "Run lsblk. Choose Steer and tap an island. When you reach it, press T to open the terminal.";
+    if (rescue.restored)
+      return "Leave the disk with cd ~ then run umount " + mountAt + ".";
+    if (!mounted) {
+      if (
+        rescue.checked.size === 2 &&
+        rescue.files[home(S.name) + "/home.tar.gz"]
+      )
+        return (
+          "Check your local copy with cd ~ then sha256sum -c " +
+          manifest +
+          ". If OK, run tar -xzf ~/home.tar.gz -C ~"
+        );
+      if (
+        near?.tip &&
+        rescue.checked.has(near.name) &&
+        rescue.checked.size === 1
+      )
+        return "Select Steer and visit the unchecked island.";
+      return near?.tip
+        ? "Run mount " + near.name + " /mnt"
+        : "Choose Steer, then tap an island. Press T near it to mount the disk.";
+    }
+    if (!rescue.checked.has(mounted.name))
+      return (
+        "Run cd " +
+        mountAt +
+        " then sha256sum -c " +
+        manifest +
+        ". The checksum uses a relative filename."
+      );
+    if (rescue.checked.size === 2 && rescue.checked.get(mounted.name))
+      return (
+        "Restore the verified backup with tar -xzf " +
+        mountAt +
+        "/home.tar.gz -C ~"
+      );
+    return (
+      (rescue.checked.get(mounted.name)
+        ? "Keep a copy with cp " +
+          mountAt +
+          "/home.tar.gz ~/ or return to this island later. "
+        : "Leave the damaged copy behind. ") +
+      "Run cd ~ then umount " +
+      mountAt +
+      ". Sail to the other island."
+    );
+  }
+  function updateRescue() {
+    rescueCard.hidden = !rescue;
+    ui.classList.toggle("rescuing", !!rescue);
+    if (!rescue) return;
+    const r = rescue;
+    $("rescueDisks").textContent = discovered
+      ? disks.map((a) => a.name + "  " + rescueMark(a)).join("   •   ")
+      : "Two disks   •   One damaged archive";
+    $("rescueGoal").textContent = r.won
+      ? "★ Home restored! You earned a Recovery Star."
+      : r.restored
+        ? "Home restored. Unmount to finish."
+        : !discovered
+          ? "Discover the backups with lsblk."
+          : r.checked.size < 2
+            ? "Check both copies with sha256sum."
+            : "Extract the verified archive into ~ with tar.";
+    $("seaExit").textContent = r.won ? "Return to town" : "Quit challenge";
+  }
+  function rescueMark(a) {
+    if (!rescue.checked.has(a.name)) return "Unchecked";
+    return rescue.checked.get(a.name) ? "✓ OK" : "✕ FAILED";
+  }
+  function winRescue() {
+    if (!rescue.restored || mounted || rescue.won) return "";
+    rescue.won = true;
+    if (!(typeof repeatState !== "undefined" && repeatState)) {
+      for (const state of [S, checkpoint, chapterStart, undoState])
+        if (state) state.rescueWon = true;
+      save();
+    }
+    villageSound.chime(true);
+    return (
+      "\n★ Storm Recovery complete! Restored " +
+      rescue.original.archive.length +
+      " entries from the verified backup. Try ls -a ~. Your regular village is unchanged."
+    );
+  }
+  async function restoreRescue(a, flags, nodes) {
+    if (rescue.checked.size < 2)
+      fail(
+        "Check the two island archives with sha256sum before extracting either one.",
+      );
+    const candidate = nodes.get(absolute(a[0]));
+    if (!candidate?.archive) fail("Choose a verified home.tar.gz archive.");
+    if ((await fileDigest(candidate)) !== rescue.digest)
+      fail(
+        "FAILED. The checksum differs. Your practice home is safe. Select the copy marked OK.",
+      );
+    const dir = a[1] === "-C" ? absolute(a[2]) : cwd;
+    if (dir !== home(S.name) || a.length > (a[1] === "-C" ? 3 : 1))
+      fail(
+        "Restore the full home directory. Use -C ~ and omit individual filenames.",
+      );
+    // Read from a private snapshot so an older home.tar.gz member can
+    // replace the local copy without overwriting the extraction source.
+    nodes.set("/trusted/verified.tar.gz", candidate);
+    const result = archiveCommand(
+      "tar",
+      ["/trusted/verified.tar.gz", ...a.slice(1)],
+      flags,
+      {
+        nodes,
+        resolve: absolute,
+        user: S.name,
+        writable: inHome,
+        commit(writes) {
+          for (const [name, text, mode, link] of rescue.original.archive) {
+            const file = writes.get(dir + "/" + name);
+            if (
+              !file ||
+              file.text !== text ||
+              file.mode !== mode ||
+              (file.link ?? null) !== link
+            )
+              fail(
+                "Incomplete restore. Extract the entire verified archive without -k.",
+              );
+          }
+          commitFiles(writes);
+        },
+      },
+    );
+    rescue.restored = true;
+    return result + winRescue();
+  }
+
   function print(text) {
     output.textContent = (output.textContent + text + "\n").slice(-6000);
     output.scrollTop = output.scrollHeight;
@@ -344,11 +551,20 @@ function buildOcean() {
     for (const p of folders)
       if (!onDisk(p) || p === mountAt) nodes.set(p, directory);
     nodes.set("/home", directory);
-    for (const [p, f] of Object.entries(host().fs))
+    for (const [p, f] of Object.entries(rescue ? rescue.files : host().fs))
       if (inHome(p)) nodes.set(p, f);
+    if (rescue) {
+      nodes.set("/trusted", directory);
+      nodes.set(manifest, {
+        text: rescue.digest + "  home.tar.gz\n",
+        protected: true,
+      });
+    }
     if (mounted) {
       for (const [suffix, f] of Object.entries(
-        S.islandFiles?.[mounted.name] || {},
+        rescue
+          ? rescue.volumes[mounted.name]
+          : S.islandFiles?.[mounted.name] || {},
       ))
         nodes.set(mountAt + suffix, f);
       nodes.set(mountAt + "/chart.txt", { text: mounted.tip, protected: true });
@@ -374,6 +590,17 @@ function buildOcean() {
       throw Error(p + ": Permission denied.");
   }
   function commitFiles(writes) {
+    if (rescue) {
+      if (!rescue.won) rescue.restored = false;
+      for (const p of writes.keys())
+        if (!inHome(p)) fail("Practice disks are read-only.");
+      for (const [p, f] of writes) {
+        if (f === null) delete rescue.files[p];
+        else
+          rescue.files[p] = { owner: S.name, group: S.name, mode: "644", ...f };
+      }
+      return;
+    }
     // Stage a complete copy before touching the original, including archive data.
     if (typeof repeatState !== "undefined" && repeatState)
       throw Error(
@@ -569,13 +796,15 @@ function buildOcean() {
     output.textContent = "";
     field.value = "";
     $("deckPrompt").textContent = "/ $";
-    for (const disk of disks) {
+    for (const disk of islands.slice(1)) {
       disk.model.visible = false;
       disk.prize.visible = false;
       disk.label.hidden = true;
     }
     terminal(
-      "Run lsblk to discover disks. Use ls ~ to see your home files. Type help for backup and restore examples.",
+      rescue
+        ? "A storm swept away your practice home. One of two island backups is damaged. Check both against /trusted/home.sha256 and restore the good one. Your real files are safe. Type hint for the next step."
+        : "Run lsblk to discover disks. Use ls ~ to see your home files. Type help for backup and restore examples.",
     );
   }
   function absolute(value) {
@@ -618,6 +847,7 @@ function buildOcean() {
     const cmd = words.shift(),
       args = words.filter((x) => !x.startsWith("-"));
     const [src, dest] = args;
+    if (rescue && ["hint", "help", "backup"].includes(cmd)) return rescueHint();
     if (cmd === "backup" || (cmd === "help" && src === "backup")) {
       const disk = mountAt || "/mnt";
       return [
@@ -733,8 +963,16 @@ function buildOcean() {
       if (!folders.has(path) || !(path === "/mnt" || path.startsWith("/mnt/")))
         return "Use /mnt or create a directory there with mkdir /mnt/usb.";
       mounted = disk;
-      readOnly = ro;
+      readOnly = !!rescue || ro;
       mountAt = path;
+      if (rescue)
+        return (
+          disk.name +
+          " mounted read-only. Run cd " +
+          path +
+          " then sha256sum -c " +
+          manifest
+        );
       return (
         disk.name +
         (readOnly ? " mounted read-only at " : " mounted at ") +
@@ -767,6 +1005,8 @@ function buildOcean() {
       mounted = null;
       mountAt = null;
       tip = false;
+      if (rescue)
+        return name + " unmounted." + (winRescue() || " " + rescueHint());
       return name + " unmounted. Choose Steer to return to the boat.";
     }
     const nodes = deckNodes();
@@ -802,7 +1042,19 @@ function buildOcean() {
         },
         absolute,
         dest,
+        rescue
+          ? (file, digest) => {
+              if (
+                !mounted ||
+                file !== rescue.volumes[mounted.name]["/home.tar.gz"]
+              )
+                return;
+              rescue.checked.set(mounted.name, digest === rescue.digest);
+            }
+          : null,
       ).then((text) => {
+        if (rescue && mounted && rescue.checked.has(mounted.name) && !dest)
+          return text + "\n" + rescueHint();
         if (!dest) return text;
         commitFiles(
           new Map([
@@ -817,6 +1069,8 @@ function buildOcean() {
     if (["tar", "gzip", "gunzip"].includes(cmd)) {
       const { a, flags } =
         cmd === "tar" ? tarOptions(words) : { a: words, flags: "" };
+      if (rescue && cmd === "tar" && flags.includes("x"))
+        return restoreRescue(a, flags, nodes);
       return archiveCommand(cmd, a, flags, {
         nodes,
         resolve: absolute,
@@ -931,6 +1185,7 @@ function buildOcean() {
     } catch (error) {
       result = error.message;
     }
+    if (rescue) updateRescue();
     if (result) {
       const top = output.scrollHeight;
       print(result);
@@ -942,7 +1197,11 @@ function buildOcean() {
     field.focus();
   };
 
-  function start() {
+  function start(session) {
+    rescue = session;
+    disks = islands.slice(1, rescue ? 3 : 4);
+    $("seaExit").textContent = rescue ? "Quit challenge" : "Return to town";
+
     originalAngle = angle;
     held = new Set();
     goal = null;
@@ -961,6 +1220,7 @@ function buildOcean() {
     document.body.classList.add("sailing");
     ui.hidden = false;
     resetDeck();
+    updateRescue();
   }
   function finish() {
     if (hashing) return;
@@ -974,6 +1234,8 @@ function buildOcean() {
     document.body.classList.remove("sailing");
     walking = false;
     keysDown = {};
+    rescue = null;
+    updateRescue();
     if (homeChanged) refresh();
     $("cmd").focus();
   }
@@ -1119,6 +1381,7 @@ function buildOcean() {
       // Guide tap-to-sail around headlands. Manual steering stays in the player's hands.
       if (!land)
         for (const a of islands) {
+          if (!a.model.visible) continue;
           const toShore = point(a).sub(pos);
           if (
             goal.distanceTo(point(a)) < 4.33 ||
@@ -1170,6 +1433,7 @@ function buildOcean() {
       pos.z = T.MathUtils.clamp(pos.z, -11, 11);
       near = null;
       for (const a of islands) {
+        if (!a.model.visible) continue;
         const center = point(a),
           distance = center.distanceTo(pos);
         if (distance < 4.33) pos.sub(center).setLength(4.33).add(center);
@@ -1240,14 +1504,19 @@ function buildOcean() {
         a.prize.rotation.y = t * 2;
         a.prize.position.y = 1.95 + 0.13 * Math.sin(t * 3);
       }
-      a.label.hidden = !discovered || !!land || zoom > 0.12;
+      a.label.hidden = !a.model.visible || !discovered || !!land || zoom > 0.12;
       if (a.label.hidden) continue;
       const pt = point(a)
         .setZ(a.z + 3.35)
         .project(camera);
       a.label.style.left = (pt.x + 1) * 50 + "%";
       a.label.style.top = (1 - pt.y) * 50 + "%";
-      const name = (found.has(a) ? "✓ " : "") + a.name;
+      const name =
+        rescue && a.tip
+          ? (rescue.checked.has(a.name)
+              ? rescueMark(a).slice(0, 1) + " "
+              : "") + a.name
+          : (found.has(a) ? "✓ " : "") + a.name;
       if (a.label.textContent !== name) a.label.textContent = name;
     }
     const treasure =
@@ -1258,31 +1527,40 @@ function buildOcean() {
     };
     put(
       "seaTitle",
-      (land?.name || "Shellwood Sea") + "  ·  " + found.size + "/3 ★",
+      rescue
+        ? rescue.won
+          ? "★ Restored"
+          : "Storm • " + rescue.checked.size + "/2 checked"
+        : (land?.name || "Shellwood Sea") + "  ·  " + found.size + "/3 ★",
     );
     put(
       "seaHint",
-      !discovered
-        ? "Open Terminal (T) and run lsblk to find islands."
-        : mounted && !land
-          ? "Mounted at " +
-            mountAt +
-            ". Land to explore, or umount " +
-            mountAt +
-            " before sailing."
-          : !land && near?.tip
-            ? "Open Terminal (T) and run mount " + near.name + " /mnt."
-            : tip
-              ? (found.size === 3 ? "All three charts found! " : "") + land.tip
-              : land
-                ? mounted
-                  ? "Try ls " +
-                    mountAt +
-                    " or visit the chest. Run umount " +
-                    mountAt +
-                    " before boarding."
-                  : "Device detached. Board the boat or mount again."
-                : "Tap an island or steer with arrows / WASD. Enter to dock.",
+      rescue
+        ? mounted
+          ? "Press T for the terminal. " + rescueHint()
+          : rescueHint()
+        : !discovered
+          ? "Open Terminal (T) and run lsblk to find islands."
+          : mounted && !land
+            ? "Mounted at " +
+              mountAt +
+              ". Land to explore, or umount " +
+              mountAt +
+              " before sailing."
+            : !land && near?.tip
+              ? "Open Terminal (T) and run mount " + near.name + " /mnt."
+              : tip
+                ? (found.size === 3 ? "All three charts found! " : "") +
+                  land.tip
+                : land
+                  ? mounted
+                    ? "Try ls " +
+                      mountAt +
+                      " or visit the chest. Run umount " +
+                      mountAt +
+                      " before boarding."
+                    : "Device detached. Board the boat or mount again."
+                  : "Tap an island or steer with arrows / WASD. Enter to dock.",
     );
     $("seaAction").hidden = !discovered || (!land && !near);
     put(
@@ -1606,7 +1884,12 @@ async function fileDigest(file) {
 
 // A manifest's relative names are resolved in the current directory. This
 // lets students leave the trusted original at home and check a mounted copy.
-async function sha256Command(words, open, resolve, outputPath) {
+async function sha256Command(words, open, resolve, outputPath, record) {
+  async function measure(f) {
+    const digest = await fileDigest(f);
+    record?.(f, digest);
+    return digest;
+  }
   const files = [];
   let check = false,
     options = true;
@@ -1636,7 +1919,7 @@ async function sha256Command(words, open, resolve, outputPath) {
   }
   if (!check) {
     for (const name of files)
-      rows.push((await fileDigest(input(name))) + "  " + name);
+      rows.push((await measure(input(name))) + "  " + name);
     return rows.join("\n");
   }
   for (const file of files) {
@@ -1668,7 +1951,7 @@ async function sha256Command(words, open, resolve, outputPath) {
         );
         continue;
       }
-      const same = (await fileDigest(f)) === expected.toLowerCase();
+      const same = (await measure(f)) === expected.toLowerCase();
       rows.push(
         name +
           (same

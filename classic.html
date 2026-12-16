@@ -54,6 +54,13 @@ dialog{width:min(630px,94vw);max-height:90dvh;color:inherit}dialog::backdrop{bac
 #deckPrompt{max-width:35%;overflow-wrap:anywhere}
 #voyage:has(#deck:not([hidden])) #seaBottom{visibility:hidden}
 @media(max-width:540px){#seaTop{gap:6px;padding:5px 8px;width:96vw}#seaTop button{padding:6px;font-size:12px}#seaTop b{min-width:0;overflow-wrap:anywhere}#deckLog{font-size:12px}}
+#rescueCard{background:#323852;border:1px solid #788ba6;border-radius:11px;padding:7px 10px;margin-bottom:8px;font-size:14px;color:#fff3c5}
+#rescueCard>div:first-child{display:flex;align-items:center;justify-content:space-between;color:#ffdf7a;font-size:17px}
+#rescueDisks{font:600 13px/1.6 monospace;color:#aaeedf}
+#voyage.rescuing #deck{max-height:calc(94dvh - var(--barHeight,40px));overflow:auto}
+#voyage.rescuing #deckLog{height:clamp(68px,23dvh,195px)}
+#voyage #rescueCard button{padding:4px 12px;font-size:13px}
+@media(max-height:540px){#rescueCard{font-size:12px;padding:4px}#rescueDisks{font-size:11px}#voyage.rescuing #deck{top:50%}}
 </style>
 <body>
 <div id="pins"></div>
@@ -78,7 +85,7 @@ dialog{width:min(630px,94vw);max-height:90dvh;color:inherit}dialog::backdrop{bac
 new ResizeObserver(([entry]) => document.documentElement.style.setProperty("--barHeight", entry.target.offsetHeight + "px")).observe(document.getElementById("bottomBar"));
 </script>
 <script src="three.min.js"></script>
-<script src="voyage.js?v=verify1"></script>
+<script src="voyage.js?v=rescue1"></script>
 <link rel="preload" href="voices/tux-preview.mp3" as="fetch" crossorigin>
 <script src="sound.js?v=cast2"></script>
-<script src="classic.js?v=verify1"></script>
+<script src="classic.js?v=rescue1"></script>

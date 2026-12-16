@@ -6263,6 +6263,7 @@ function mapView() {
         .join("") +
       '<p>Current location</p><code id="loc"></code>',
   );
+  if (canSail()) $("content").querySelector("button").after(recoveryButton());
   $("loc").textContent = S.host + ":" + S.cwd;
 }
 function book() {
@@ -6912,7 +6913,7 @@ function knock([v, x, z, title]) {
     const sail = document.createElement("button");
     sail.textContent = "⛵ Sail to the islands";
     sail.onclick = setSail;
-    $("content").append(sail);
+    $("content").append(sail, recoveryButton());
   }
   enter.onclick = () => {
     $("modal").close();
