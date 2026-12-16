@@ -384,13 +384,19 @@ function buildOcean() {
     let changed = false;
     for (const [p, f] of writes) {
       if (onDisk(p)) {
-        (disks[mounted.name] ??= {})[diskPath(p)] = f;
+        if (f === null) delete disks[mounted.name][diskPath(p)];
+        else (disks[mounted.name] ??= {})[diskPath(p)] = f;
       } else {
         changed = true;
-        if (fs[p]) {
+        if (f === null) {
+          delete fs[p];
+          continue;
+        }
+        if (fs[p] && f.mode === undefined) {
           const old = fs[p];
           delete old.archive;
           delete old.z;
+          delete old.gzText;
           Object.assign(old, f);
         } else
           fs[p] = {
@@ -533,6 +539,10 @@ function buildOcean() {
         }
         if (existing) requireAccess(nodes, destPath, 2);
         const copy = { text: input.text };
+        if (input.gzText !== undefined) {
+          copy.gzText = input.gzText;
+          copy.z = true;
+        }
         if (input.archive) {
           copy.archive = clone(input.archive);
           copy.z = input.z;
@@ -608,8 +618,32 @@ function buildOcean() {
     const cmd = words.shift(),
       args = words.filter((x) => !x.startsWith("-"));
     const [src, dest] = args;
+    if (cmd === "backup" || (cmd === "help" && src === "backup")) {
+      const disk = mountAt || "/mnt";
+      return [
+        "Home backup • after mounting",
+        "tar -cf ~/home.tar -C ~ .",
+        "gzip ~/home.tar",
+        "cp ~/home.tar.gz " + disk + "/",
+        "tar -tzf " + disk + "/home.tar.gz",
+        "Or do both steps on the island with tar -czf " +
+          disk +
+          "/home.tar.gz -C ~ .",
+        "Restore • copy it back first",
+        "cp " + disk + "/home.tar.gz ~/",
+        "cd /",
+        "umount " + disk,
+        typeof level === "function" && level() < 3
+          ? "Village archives unlock at Level 3. Then return to town and run"
+          : "Return to town. In the village terminal run",
+        "mkdir ~/recovery",
+        "tar -xzf ~/home.tar.gz -C ~/recovery",
+        "ls -a ~/recovery",
+        "Extracting into ~ replaces matching files.",
+      ].join("\n");
+    }
     if (cmd === "help")
-      return "lsblk → Steer → tap an island → mount /dev/sdb /mnt (example) → Land.\nTry ls /mnt and cat /mnt/chart.txt. Leave with cd / then umount /mnt.\nBack up: cp ~/welcome.txt /mnt/\nRestore: cp /mnt/welcome.txt ~/restored.txt\nBring home: cp /mnt/chart.txt ~/\nUse ls ~ to see your files. cp replaces an existing file. Use cp -n to skip it or cp -r for folders. Try mkdir, df -h, pwd and clear.";
+      return "lsblk → Steer → tap an island → mount /dev/sdb /mnt (example) → Land.\nTry ls /mnt and cat /mnt/chart.txt. Leave with cd / then umount /mnt.\nBack up: cp ~/welcome.txt /mnt/\nRestore: cp /mnt/welcome.txt ~/restored.txt\nBring home: cp /mnt/chart.txt ~/\nUse ls ~ to see your files. cp replaces an existing file. Use cp -n to skip it or cp -r for folders. For tar and gzip instructions, type help backup.";
     if (cmd === "clear") {
       output.textContent = "";
       return "";
@@ -714,7 +748,7 @@ function buildOcean() {
             "/\nRestore: cp " +
             path +
             "/welcome.txt ~/restored.txt\n") +
-        "Choose Steer to land."
+        "Type help backup for tar and gzip. Choose Steer to land."
       );
     }
     if (cmd === "umount") {
@@ -733,6 +767,33 @@ function buildOcean() {
       return name + " unmounted. Choose Steer to return to the boat.";
     }
     const nodes = deckNodes();
+    if (["tar", "gzip", "gunzip"].includes(cmd)) {
+      const { a, flags } =
+        cmd === "tar" ? tarOptions(words) : { a: words, flags: "" };
+      return archiveCommand(cmd, a, flags, {
+        nodes,
+        resolve: absolute,
+        user: S.name,
+        commit: commitFiles,
+        writable: (p) => inHome(p) || (onDisk(p) && !readOnly),
+      });
+    }
+    if (cmd === "file" && src) {
+      const p = absolute(src);
+      requireAccess(nodes, p, 4);
+      const f = nodes.get(p);
+      return (
+        src +
+        ": " +
+        (f.z
+          ? "gzip compressed data"
+          : f.archive
+            ? "tar archive"
+            : f.text === null
+              ? "directory"
+              : "text")
+      );
+    }
     if (cmd === "cp") return copyFiles(words, nodes);
     const visible = new Set(
       [...nodes].filter(([, f]) => f.text === null).map(([p]) => p),
@@ -811,7 +872,12 @@ function buildOcean() {
     } catch (error) {
       result = error.message;
     }
-    if (result) print(result);
+    if (result) {
+      const top = output.scrollHeight;
+      print(result);
+      if (line === "help backup" || line === "backup")
+        output.scrollTop = Math.max(0, top - 18);
+    }
     $("deckPrompt").textContent = cwd + " $";
     field.value = "";
     field.focus();
@@ -1178,4 +1244,266 @@ function buildOcean() {
     renderer.render(sea, camera);
   }
   return { start, render };
+}
+
+// Both shells store simulated tar members, not host files. Keep the original
+// four fields readable for archives in older saves. Optional fields hold
+// nested archives, compression state, and hard-link identities.
+function tarOptions(words) {
+  const a = [],
+    spec = [],
+    args = words.slice();
+  let file,
+    dir,
+    options = true;
+  while (args.length) {
+    const word = args.shift();
+    if (options && word === "--") {
+      options = false;
+      continue;
+    }
+    if (options && (word === "-C" || word === "--directory")) {
+      dir = args.shift();
+      if (!dir) fail("Give -C a directory.");
+      continue;
+    }
+    if (options && (word === "--file" || word === "-f")) {
+      file = args.shift();
+      continue;
+    }
+    if (
+      options &&
+      (word.startsWith("-") ||
+        (!file && !spec.length && /^[ctxzvf]+$/.test(word)))
+    ) {
+      const flags = word.replace(/^-/, "");
+      if (!/^[ctxzvfk]+$/.test(flags)) fail("Try tar -czf home.tar.gz -C ~ .");
+      if (flags.includes("f")) file = args.shift();
+      spec.push(...flags.replace(/[fv]/g, ""));
+    } else a.push(word);
+  }
+  if (!file || spec.filter((x) => "ctx".includes(x)).length !== 1)
+    fail(
+      "Choose one action and name the archive with -f. Try tar -cf home.tar -C ~ .",
+    );
+  if (dir) a.unshift("-C", dir);
+  return { a: [file, ...a], flags: spec.sort().join("") };
+}
+function archiveCommand(
+  cmd,
+  args,
+  flags,
+  { nodes, resolve, user, commit, writable = () => true },
+) {
+  const writes = new Map();
+  const get = (p) => (writes.has(p) ? writes.get(p) : nodes.get(p));
+  function check(p, bits, links = false) {
+    const f = get(p);
+    if (!f) fail(p + ": No such file or directory.");
+    if (f.link !== undefined && !links)
+      fail(p + ": Choose a path without symbolic links.");
+    if (
+      f.mode &&
+      f.owner &&
+      [1, 2, 4].some((bit) => bits & bit && !canUse(f, user, host().users, bit))
+    )
+      fail(p + ": Permission denied.");
+    return f;
+  }
+  function folder(p, bits = 1) {
+    for (let d = p; ; d = parent(d)) {
+      if (check(d, d === p ? bits : 1).text !== null)
+        fail(d + ": Not a directory.");
+      if (d === "/") break;
+    }
+  }
+  function source(p, links = false) {
+    folder(parent(p));
+    return check(p, get(p)?.text === null ? 5 : 4, links);
+  }
+  function put(p, f) {
+    const old = get(p);
+    if (!writable(p) || old?.protected) fail(p + ": Read-only destination.");
+    folder(parent(p), old ? 1 : 3);
+    if (old) {
+      if (f?.text === null && old.text === null) return;
+      if (old.text === null || f?.text === null)
+        fail(p + ": File and directory conflict.");
+      if (f === null || old.link !== undefined) folder(parent(p), 3);
+      else if (old.link === undefined) check(p, 2);
+    }
+    writes.set(p, f);
+  }
+  if (cmd !== "tar") {
+    const options = args
+      .filter((x) => x.startsWith("-"))
+      .join("")
+      .replaceAll("-", "");
+    const names = args.filter((x) => !x.startsWith("-"));
+    if (names.length !== 1 || /[^dkftv1-9]/.test(options))
+      fail("Try gzip home.tar, gzip -k home.tar or gunzip home.tar.gz.");
+    const p = resolve(names[0]),
+      f = source(p),
+      unpack = cmd === "gunzip" || options.includes("d");
+    if (f.text === null) fail("Bundle the directory with tar first.");
+    if (options.includes("t")) {
+      if (!f.z) fail("Not a gzip file.");
+      return names[0] + " is a valid gzip file.";
+    }
+    if (unpack && !f.z) fail("Not a gzip file.");
+    if (!unpack && f.z) fail("Already compressed. Try gunzip " + names[0]);
+    const dest = unpack
+      ? p.replace(/\.tgz$/, ".tar").replace(/\.gz$/, "")
+      : p + ".gz";
+    if (dest === p) fail("Use a .gz or .tgz filename for decompression.");
+    if (get(dest) && !options.includes("f"))
+      fail(dest + " exists. Use -f to replace it or move it first.");
+    const result = { mode: f.mode || "644", text: f.text };
+    if (f.archive) result.archive = clone(f.archive);
+    else if (unpack) result.text = f.gzText;
+    else {
+      result.gzText = f.text;
+      result.text = "[gzip data]\n";
+    }
+    result.z = !unpack;
+    put(dest, result);
+    if (!options.includes("k")) put(p, null);
+    commit(writes);
+    return dest;
+  }
+  const [archive, ...rest] = args;
+  const output = resolve(archive);
+  const dir = rest[0] === "-C" ? resolve(rest.splice(0, 2)[1]) : resolve(".");
+  if (flags.includes("c")) {
+    if (!rest.length)
+      fail("Name a directory or file. Use -C ~ . for your whole home.");
+    folder(dir);
+    const members = new Map();
+    for (const arg of rest) {
+      const root = resolve(
+        arg.startsWith("/") || arg.startsWith("~") ? arg : dir + "/" + arg,
+      );
+      if (root === "/") fail("Choose your home or a smaller folder.");
+      const first = source(root, true);
+      const prefix =
+        arg === "." || arg === "./"
+          ? ""
+          : arg.startsWith("/") || arg.startsWith("~")
+            ? base(root)
+            : arg
+                .split("/")
+                .filter((x) => x && x !== ".")
+                .join("/");
+      if (prefix.split("/").includes(".."))
+        fail("Use -C to start in the parent directory.");
+      const paths = [root];
+      if (first.text === null)
+        paths.push(
+          ...[...nodes.keys()].filter((k) => k.startsWith(root + "/")).sort(),
+        );
+      for (const k of paths) {
+        if (k === output) continue;
+        const f = source(k, true);
+        const name = [prefix, k.slice(root.length + 1)]
+          .filter(Boolean)
+          .join("/");
+        if (!name) continue;
+        const row = [
+          name,
+          f.text,
+          f.mode || (f.text === null ? "755" : "644"),
+          f.link ?? null,
+        ];
+        if (f.archive || f.z || f.id)
+          row.push({ archive: f.archive, z: f.z, gzText: f.gzText, id: f.id });
+        members.set(name, row);
+      }
+    }
+    const entries = [...members.values()];
+    if (JSON.stringify(entries).length > 1500000)
+      fail(
+        "Archive too large. Choose a smaller folder or move older backups off this disk.",
+      );
+    put(output, {
+      text: "[archive]\n",
+      archive: clone(entries),
+      z: flags.includes("z"),
+    });
+    commit(writes);
+    return archive + " saved with " + entries.length + " entries.";
+  }
+  const f = source(output);
+  if (!f.archive) fail("Choose a tar archive.");
+  if (flags.includes("z") && !f.z) fail("This tar is uncompressed. Omit z.");
+  const selected = f.archive.filter(
+    ([name]) =>
+      !rest.length ||
+      rest.some((arg) => name === arg || name.startsWith(arg + "/")),
+  );
+  if (rest.length && !selected.length)
+    fail("No matching members. List the archive with tar -tf " + archive);
+  if (flags.includes("t")) return selected.map((r) => r[0]).join("\n");
+  folder(dir, 3);
+  const links = new Map();
+  for (const [name, text, mode, link, extra] of selected) {
+    const parts = name.split("/");
+    if (parts.some((bit) => !bit || bit === "." || bit === ".."))
+      fail("Invalid archive path.");
+    let p = dir;
+    for (const part of parts.slice(0, -1)) {
+      p = resolve(p + "/" + part);
+      if (!get(p)) put(p, { text: null, mode: "755" });
+      folder(p);
+    }
+    p = resolve(p + "/" + parts.at(-1));
+    if (p === output)
+      fail("Move the archive outside the restore directory first.");
+    if (get(p) && flags.includes("k")) continue;
+    let entry = { text, mode };
+    if (link !== null && link !== undefined) entry.link = link;
+    if (extra) {
+      if (extra.archive) entry.archive = clone(extra.archive);
+      if (extra.z) entry.z = true;
+      if (extra.gzText !== undefined) entry.gzText = extra.gzText;
+      if (extra.id) {
+        if (!links.has(extra.id))
+          links.set(extra.id, "restore-" + Date.now() + "-" + links.size);
+        entry.id = links.get(extra.id);
+      }
+    }
+    put(p, entry);
+  }
+  commit(writes);
+  return "Restored " + writes.size + " entries in " + dir + ".";
+}
+function villageArchive(cmd, args, flags, user) {
+  const fs = host().fs;
+  return archiveCommand(cmd, args, flags, {
+    nodes: new Map(Object.entries(fs)),
+    resolve: path,
+    user,
+    commit(writes) {
+      const next = { ...fs };
+      for (const [p, f] of writes) {
+        if (f === null) delete next[p];
+        else next[p] = { owner: user, group: user, mode: "644", ...f };
+      }
+      if (
+        typeof course !== "undefined" &&
+        course.fits &&
+        !course.fits([
+          { ...S, [S.host]: { ...host(), fs: next } },
+          checkpoint,
+          chapterStart,
+        ])
+      )
+        fail(
+          "This archive operation exceeds the LMS save limit. Choose a smaller folder.",
+        );
+      for (const [p, f] of writes)
+        if (f === null) delete fs[p];
+        else fs[p] = next[p];
+      if (typeof sameLinks === "function") sameLinks(host());
+    },
+  });
 }

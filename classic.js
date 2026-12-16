@@ -2486,7 +2486,7 @@ function complete() {
   } else notify("✦ Spell mastered");
 }
 const commands =
-  "pwd whoami cd ls type file readlink mkdir touch cp mv rm rmdir echo head tail cat less nano vim sudo su exit useradd groupadd usermod chmod chgrp chown id systemctl journalctl ip getent ping sha256sum ssh-keygen ssh-copy-id ssh".split(
+  "pwd whoami cd ls type file tar gzip gunzip readlink mkdir touch cp mv rm rmdir echo head tail cat less nano vim sudo su exit useradd groupadd usermod chmod chgrp chown id systemctl journalctl ip getent ping sha256sum ssh-keygen ssh-copy-id ssh".split(
     " ",
   );
 function parse(line) {
@@ -2526,6 +2526,7 @@ function parse(line) {
     flags = flags.replace("h", "");
     if (/[^alA]/.test(flags) || a.length > 1) fail("Try ls [-la] [path].");
   }
+  if (cmd === "tar") ({ a, flags } = tarOptions(a));
   let args = [...a];
   if (
     "mkdir touch cp mv rm rmdir cat less nano vim file sha256sum"
@@ -2927,6 +2928,11 @@ function execute(line, onDirectory) {
       if (fs[v].text === null || text === null)
         fail("Directory or name already exists");
       allow(v, 2);
+      if (!append || text) {
+        delete fs[v].archive;
+        delete fs[v].z;
+        delete fs[v].gzText;
+      }
       fs[v].text = (append ? fs[v].text : "") + text;
     } else {
       dir(parent(v), 2);
@@ -2967,6 +2973,12 @@ function execute(line, onDirectory) {
   )
     fail("Redirect a text-producing command.");
   switch (c) {
+    case "tar":
+    case "gzip":
+    case "gunzip": {
+      out = villageArchive(c, a, flags, u);
+      break;
+    }
     case "pwd":
       need(0);
       out = S.cwd;
@@ -3050,13 +3062,19 @@ function execute(line, onDirectory) {
       out =
         b +
         ": " +
-        (node(p).link
-          ? "symbolic link to " + node(p).link
-          : node(p).text === null
-            ? "directory"
-            : read(p)
-              ? "text"
-              : "empty");
+        (node(p).gzText !== undefined
+          ? "gzip compressed data"
+          : node(p).link
+            ? "symbolic link to " + node(p).link
+            : node(p).archive
+              ? node(p).z
+                ? "gzip compressed archive"
+                : "tar archive"
+              : node(p).text === null
+                ? "directory"
+                : read(p)
+                  ? "text"
+                  : "empty");
       break;
     case "mkdir":
     case "touch":
@@ -3158,6 +3176,14 @@ function execute(line, onDirectory) {
       if (p === q) fail("Same file");
       if (c === "mv") dir(parent(p), 2);
       write(q, txt);
+      if (fs[p].gzText !== undefined) {
+        fs[q].gzText = fs[p].gzText;
+        fs[q].z = true;
+      }
+      if (fs[p].archive) {
+        fs[q].archive = clone(fs[p].archive);
+        fs[q].z = fs[p].z;
+      }
       if (c === "mv") {
         fs[q] = fs[p];
         delete fs[p];

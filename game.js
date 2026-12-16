@@ -2055,8 +2055,8 @@ task(
 unit(
   3,
   "Workshop and archives",
-  "Create directories with mkdir and files with touch. Use cp to copy, mv to move or rename, rm to remove files and rmdir to remove empty directories. Check the destination first.\n\nTwo hard links are two names for one inode. A symbolic link stores a path and can dangle if its target moves. tar bundles a tree. Add z for gzip compression. Inspect an archive before extracting.",
-  "mkdir touch cp mv rm rmdir ln readlink tar stat",
+  "Create directories with mkdir and files with touch. Use cp to copy, mv to move or rename, rm to remove files and rmdir to remove empty directories. Check the destination first.\n\nTwo hard links are two names for one inode. A symbolic link stores a path and can dangle if its target moves. tar bundles a tree. Add z for gzip compression. Inspect an archive before extracting. To back up your home, run tar -cf ~/home.tar -C ~ . then gzip ~/home.tar. The dot includes hidden files. Copy ~/home.tar.gz to a mounted island. To restore safely, bring it home, run mkdir ~/recovery and tar -xzf ~/home.tar.gz -C ~/recovery.",
+  "mkdir touch cp mv rm rmdir ln readlink tar gzip gunzip stat",
 );
 for (const row of [
   [
@@ -3940,7 +3940,7 @@ function splitShell(line) {
   return words;
 }
 const commandList =
-  "pwd whoami cd ls type file mkdir touch cp mv rm rmdir echo head tail cat less nano vim sudo su exit useradd groupadd usermod chmod chgrp chown id systemctl journalctl ip getent ping sha256sum ssh-keygen ssh-copy-id ssh ln readlink stat tar more sort uniq wc cut tr tee grep find which whereis groups umask passwd chage ps jobs sleep kill top bg fg dnf lspci lsmod lsblk modprobe mount umount du df dd restorecon getenforce sestatus bash date crontab tree";
+  "pwd whoami cd ls type file mkdir touch cp mv rm rmdir echo head tail cat less nano vim sudo su exit useradd groupadd usermod chmod chgrp chown id systemctl journalctl ip getent ping sha256sum ssh-keygen ssh-copy-id ssh ln readlink stat tar gzip gunzip more sort uniq wc cut tr tee grep find which whereis groups umask passwd chage ps jobs sleep kill top bg fg dnf lspci lsmod lsblk modprobe mount umount du df dd restorecon getenforce sestatus bash date crontab tree";
 const commands = commandList.split(" ");
 Object.assign(unlocks, { getent: 6, tree: 8, "-i": 9 });
 function parse(line) {
@@ -4044,15 +4044,7 @@ function parse(line) {
     if (cmd === "ls" && /[^alAdhiZF1r]/.test(flags))
       fail("Try ls with -l -a -A -d -i -h -Z -F -r.");
   }
-  if (cmd === "tar") {
-    let spec = (a.shift() || "").replace(/^-/, "");
-    while (!spec.includes("f") && a[0]?.startsWith("-"))
-      spec += a.shift().slice(1);
-    if (!spec.includes("f"))
-      fail("Use tar -cf ARCHIVE PATH or tar -tf ARCHIVE.");
-    flags = [...spec.replace(/[vf]/g, "")].sort().join("");
-  }
-
+  if (cmd === "tar") ({ a, flags } = tarOptions(a));
   if (cmd === "umask" && a[0]?.length === 4) a[0] = a[0].slice(-3);
   if (cmd === "kill") {
     if (a[0] === "-s") a.splice(0, 2, "-" + a[1]);
@@ -4610,6 +4602,7 @@ function execute(line, onDirectory) {
       allow(v, 2);
       if (!append || text) {
         delete fs[v].archive;
+        delete fs[v].gzText;
         delete fs[v].z;
       }
       fs[v].text = (append ? fs[v].text : "") + text;
@@ -4989,54 +4982,10 @@ function execute(line, onDirectory) {
         "  links " +
         Object.values(fs).filter((x) => x === fs[p]).length;
       break;
-    case "tar": {
-      if (!b) fail("Name an archive.");
-      if (flags.includes("c")) {
-        if (a.length < 2) fail("Choose files to archive.");
-        const entries = [];
-        for (const name of a.slice(1)) {
-          const src = path(name);
-          traverse(src);
-          node(src);
-          for (const k of [src, ...belongings(src)]) {
-            traverse(k);
-            allow(k, 4);
-            const f = fs[k];
-            if (f.archive) fail("Nested archives are outside this lesson.");
-            entries.push([
-              base(src) + k.slice(src.length),
-              f.text,
-              f.mode,
-              f.link || null,
-            ]);
-          }
-        }
-        write(p, "[archive]\n");
-        fs[p].archive = entries;
-        fs[p].z = flags.includes("z");
-      } else {
-        read(p);
-        const archive = fs[p].archive;
-        if (!archive) fail("Choose a village tar archive.");
-        if (flags.includes("t")) out = archive.map((r) => r[0]).join("\n");
-        else if (flags.includes("x")) {
-          const folder = path(d === "-C" ? e : ".");
-          traverse(folder);
-          dir(folder, 2);
-          for (const [name, txt, mode, link] of archive) {
-            const k = path(folder + "/" + name);
-            if (folder !== "/" && !k.startsWith(folder + "/"))
-              fail("Invalid archive entry");
-            if (fs[k])
-              fail(
-                "Destination already exists. Choose a fresh restore directory.",
-              );
-            write(k, txt);
-            fs[k].mode = mode;
-            if (link) fs[k].link = link;
-          }
-        } else fail("Use c, t or x with tar.");
-      }
+    case "tar":
+    case "gzip":
+    case "gunzip": {
+      out = villageArchive(c, a, flags, u);
       break;
     }
     case "sort":
@@ -5381,17 +5330,19 @@ function execute(line, onDirectory) {
       out =
         b +
         ": " +
-        (node(p).link
-          ? "symbolic link to " + node(p).link
-          : node(p).archive
-            ? node(p).z
-              ? "gzip compressed archive"
-              : "tar archive"
-            : node(p).text === null
-              ? "directory"
-              : read(p)
-                ? "text"
-                : "empty");
+        (node(p).gzText !== undefined
+          ? "gzip compressed data"
+          : node(p).link
+            ? "symbolic link to " + node(p).link
+            : node(p).archive
+              ? node(p).z
+                ? "gzip compressed archive"
+                : "tar archive"
+              : node(p).text === null
+                ? "directory"
+                : read(p)
+                  ? "text"
+                  : "empty");
       break;
     case "mkdir":
     case "touch":
@@ -5510,6 +5461,10 @@ function execute(line, onDirectory) {
         delete fs[q];
       }
       write(q, txt);
+      if (fs[p].gzText !== undefined) {
+        fs[q].gzText = fs[p].gzText;
+        fs[q].z = true;
+      }
       if (fs[p].archive) {
         fs[q].archive = clone(fs[p].archive);
         fs[q].z = fs[p].z;
